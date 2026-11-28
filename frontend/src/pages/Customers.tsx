@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useOutletContext } from 'react-router-dom'
 import axios from 'axios'
 import {
   Button,
@@ -20,6 +20,7 @@ import { UploadOutlined } from '@ant-design/icons'
 import { ActionBtn, DeleteBtn } from '../components/Actions'
 import { COL, scrollTableProps } from '../components/tableLayout'
 import client, { downloadFile } from '../api/client'
+import type { CustomerOverviewRequests } from '../api/customerOverview'
 import { apiErrorMessage } from '../api/errors'
 import { useAuth } from '../auth/AuthContext'
 import {
@@ -175,6 +176,11 @@ function uniqueFilters<Row>(
 export default function Customers() {
   const { user } = useAuth()
   const nav = useNavigate()
+  const overview = useOutletContext<CustomerOverviewRequests>()
+  const openCustomer = (id: number) => {
+    const customerOverviewTicket = overview.start(String(id))
+    nav(`/customers/${id}`, { state: { customerOverviewTicket } })
+  }
   const [data, setData] = useState<CustomerListResponse>({ items: [], total: 0 })
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -345,7 +351,7 @@ export default function Customers() {
       }
       setDuplicateOpen(false)
       setModalOpen(false)
-      nav(`/customers/${selectedDuplicateId}`)
+      openCustomer(selectedDuplicateId)
     } catch (error: unknown) {
       message.error(apiErrorMessage(error, '加入失败，请重新查重'))
     } finally { setSubmitting(false) }
@@ -475,7 +481,7 @@ export default function Customers() {
   const columns: TableColumnsType<CustomerRow> = [
     { title: '编号', dataIndex: 'customerNo', width: COL.no },
     { title: '时间', dataIndex: 'discoveredAt', width: COL.date, render: (value: unknown, customer) => fmtDate(value ?? customer.createdAt) },
-    { title: '客户称呼', dataIndex: 'name', width: COL.person, render: (name: string, customer) => <a onClick={() => nav(`/customers/${customer.id}`)}>{name}{customer.realName && customer.realName !== name && `（${customer.realName}）`}</a> },
+    { title: '客户称呼', dataIndex: 'name', width: COL.person, render: (name: string, customer) => <a onClick={() => openCustomer(customer.id)}>{name}{customer.realName && customer.realName !== name && `（${customer.realName}）`}</a> },
     {
       title: '来源 / 渠道',
       width: COL.source,
@@ -551,7 +557,7 @@ export default function Customers() {
       width: COL.action,
       render: (_value: unknown, customer) => (
         <Space wrap>
-          <ActionBtn tone="view" onClick={() => nav(`/customers/${customer.id}`)}>详情</ActionBtn>
+          <ActionBtn tone="view" onClick={() => openCustomer(customer.id)}>详情</ActionBtn>
           {canCreate && <ActionBtn tone="edit" onClick={() => openQuickEdit(customer)}>修改</ActionBtn>}
           {user?.role === 'ADMIN' && <DeleteBtn onConfirm={() => doDelete(customer.id)} />}
         </Space>

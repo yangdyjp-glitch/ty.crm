@@ -1,4 +1,5 @@
 import { Layout, Menu, Avatar, Card } from 'antd'
+import { useEffect, useState } from 'react'
 import type { MenuProps } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
@@ -7,6 +8,7 @@ import ImpersonationBanner from '../components/ImpersonationBanner'
 import NotificationBell from '../components/NotificationBell'
 import PageHeader from '../components/PageHeader'
 import { inPortal } from '../portal'
+import { CustomerOverviewRequests } from '../api/customerOverview'
 
 type Item = { key: string; cn: string; en: string; roles: string[]; admin?: boolean }
 
@@ -34,6 +36,11 @@ export default function AppLayout() {
   const { user, logout } = useAuth()
   const loc = useLocation()
   const nav = useNavigate()
+  const [overview] = useState(() => new CustomerOverviewRequests())
+  useEffect(() => {
+    overview.discardUnless(loc.state?.customerOverviewTicket)
+  }, [loc, overview])
+  useEffect(() => () => overview.discardUnless(), [overview])
   const role = user?.role ?? ''
   const visible = NAV.filter((n) => n.roles.includes(role))
   const main = visible.filter((n) => !n.admin)
@@ -103,11 +110,11 @@ export default function AppLayout() {
             <>
               <PageHeader eyebrow={current!.en} title={current!.cn} />
               <Card styles={{ body: { padding: 12 } }}>
-                <Outlet />
+                <Outlet context={overview} />
               </Card>
             </>
           ) : (
-            <Outlet />
+            <Outlet context={overview} />
           )}
         </Layout.Content>
       </Layout>

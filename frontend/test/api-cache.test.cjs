@@ -88,3 +88,66 @@ test('standalone CRM keeps its existing API and login token', async () => {
   assert.equal(calls[0].baseURL, 'https://legacy.test/api');
   assert.equal(calls[0].headers.get('Authorization'), 'Bearer legacy-browser-token');
 });
+
+function customerOverview() {
+  const { client, calls } = api('/crm/customers');
+  const { CustomerOverviewRequests } = loadModule('api/customerOverview.ts',
+    (id) => id === './client' ? client : require(id));
+  return { requests: new CustomerOverviewRequests(), client, calls };
+}
+
+test('an explicit click starts one fresh overview, and back navigation and retries recheck it', async () => {
+  const { requests, calls } = customerOverview();
+  const ticket = requests.start('51');
+  await new Promise(setImmediate);
+  assert.equal(calls.length, 1);
+  const signal = new AbortController().signal;
+  const opened = await requests.read('51', signal, ticket);
+  assert.equal(opened.revision, 1);
+  assert.equal((await requests.read('51', signal, ticket)).revision, 2);
+  assert.equal((await requests.read('51')).revision, 3);
+  for (const request of calls) {
+    assert.equal(request.url, '/customers/51');
+    assert.equal(request.params.view, 'overview');
+    assert.equal(request.noCache, true);
+    assert.equal(request.headers.get('X-TYAI-Request'), '1');
+  }
+});
+
+test('superseded clicks and abandoned routes release their requests', async () => {
+  const { requests, calls } = customerOverview();
+  const first = requests.start('42');
+  await new Promise(setImmediate);
+  const second = requests.start('43');
+  await new Promise(setImmediate);
+  assert.equal(calls[0].signal.aborted, true);
+  requests.discardUnless(second);
+  assert.equal(calls[1].signal.aborted, false);
+  assert.equal((await requests.read('42', new AbortController().signal, first)).revision, 3);
+  assert.equal((await requests.read('42', new AbortController().signal, second)).revision, 4);
+  requests.discardUnless();
+  assert.equal(calls[1].signal.aborted, true);
+  assert.equal((await requests.read('43', new AbortController().signal, second)).revision, 5);
+});
+
+test('leaving the detail aborts its claimed request and a failure can be retried', async () => {
+  const { requests, client } = customerOverview();
+  let called;
+  const sent = new Promise((resolve) => { called = resolve; });
+  client.defaults.adapter = (config) => new Promise((_, reject) => {
+    called();
+    config.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+  });
+  const ticket = requests.start('21');
+  const page = new AbortController();
+  const opening = requests.read('21', page.signal, ticket);
+  await sent;
+  page.abort();
+  await assert.rejects(opening);
+  client.defaults.adapter = async () => { throw new Error('offline'); };
+  const failed = requests.start('21');
+  await new Promise(setImmediate);
+  await assert.rejects(requests.read('21', new AbortController().signal, failed), /offline/);
+  client.defaults.adapter = async (config) => ({ data: { fresh: true }, status: 200, headers: {}, config });
+  assert.equal((await requests.read('21')).fresh, true);
+});

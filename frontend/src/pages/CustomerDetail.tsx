@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useLocation, useOutletContext, useParams } from 'react-router-dom'
 import {
   Alert,
   Button,
@@ -22,6 +22,7 @@ import { UploadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import axios from 'axios'
 import client, { downloadFile } from '../api/client'
+import type { CustomerOverviewRequests } from '../api/customerOverview'
 import { apiErrorMessage } from '../api/errors'
 import { useAuth } from '../auth/AuthContext'
 import {
@@ -122,7 +123,7 @@ interface Attachment {
   createdAt: string
 }
 
-interface CustomerDetails {
+export interface CustomerDetails {
   marketOwnerName?: string | null
   name: string
   realName?: string | null
@@ -197,6 +198,8 @@ function CustomerChangeHistory({ id, initial }: { id: string; initial?: Customer
 export default function CustomerDetail() {
   const { id } = useParams()
   const customerId = id ?? ''
+  const overview = useOutletContext<CustomerOverviewRequests>()
+  const ticket: unknown = useLocation().state?.customerOverviewTicket
   const { user } = useAuth()
   const [customers, setCustomers] = useState<Record<string, CustomerDetails>>({})
   const [loadErrors, setLoadErrors] = useState<Record<string, string>>({})
@@ -226,15 +229,11 @@ export default function CustomerDetail() {
     }
   }, [])
 
-  const loadCustomer = useCallback(async (signal?: AbortSignal) => {
+  const loadCustomer = useCallback(async (signal?: AbortSignal, navigationTicket?: unknown) => {
     if (!customerId) return
     const requestId = (customerRequests.current.get(customerId) ?? 0) + 1
     customerRequests.current.set(customerId, requestId)
-    const { data } = await client.get<CustomerDetails>(`/customers/${customerId}`, {
-      noCache: true,
-      params: { view: 'overview' },
-      signal,
-    })
+    const data = await overview.read(customerId, signal, navigationTicket)
     if (mountedRef.current && !signal?.aborted && requestId === customerRequests.current.get(customerId)) {
       setCustomers((current) => ({ ...current, [customerId]: data }))
       setLoadErrors((current) => {
@@ -244,7 +243,7 @@ export default function CustomerDetail() {
         return next
       })
     }
-  }, [customerId])
+  }, [customerId, overview])
 
   const loadAttachments = useCallback(async (signal?: AbortSignal) => {
     if (!customerId) return
@@ -269,7 +268,7 @@ export default function CustomerDetail() {
   useEffect(() => {
     if (!customerId) return
     const controller = new AbortController()
-    void loadCustomer(controller.signal).then(() => {
+    void loadCustomer(controller.signal, ticket).then(() => {
       if (controller.signal.aborted) return
       return loadAttachments(controller.signal).catch((error: unknown) => {
         if (mountedRef.current && !controller.signal.aborted) {
@@ -288,7 +287,7 @@ export default function CustomerDetail() {
       }
     })
     return () => controller.abort()
-  }, [customerId, loadAttachments, loadCustomer, reloadKey])
+  }, [customerId, loadAttachments, loadCustomer, reloadKey, ticket])
 
   const retry = () => {
     setLoadErrors((current) => {
@@ -418,7 +417,9 @@ export default function CustomerDetail() {
         style={{ marginBottom: 16 }}
       >
         <Descriptions size="small" column={3}>
-          <Descriptions.Item label="编号">{c.customerNo}</Descriptions.Item>
+          <Descriptions.Item label="编号">
+            <span {...{ elementtiming: 'crm-customer-number' }} style={{ display: 'inline-block' }}>{c.customerNo}</span>
+          </Descriptions.Item>
           <Descriptions.Item label="客户称呼">{c.name}</Descriptions.Item>
           <Descriptions.Item label="真实姓名">
             <Typography.Text editable={(canFollow || user?.role === 'MARKET') && {

@@ -201,6 +201,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ]}
     />
   }
-  const identity = inPortal ? `${user?.id}/${user?.role}/${user?.impersonator?.id ?? ''}` : 'crm'
+  const identity = `${user?.id}/${user?.role}/${user?.impersonator?.id ?? ''}`
   return <AuthContext.Provider key={identity} value={value}>{children}</AuthContext.Provider>
 }
