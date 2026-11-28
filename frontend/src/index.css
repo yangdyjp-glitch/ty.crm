@@ -190,7 +190,8 @@ td.ant-table-cell[align='right'] {
 .customer-list-table .ant-table-thead > tr > th {
   border-bottom: none !important;
 }
-.customer-list-table .ant-table-body {
+.customer-list-table .ant-table-body,
+.customer-list-table .ant-table-tbody-virtual {
   border-top: 1px solid var(--line) !important;
 }
 .customer-list-table .ant-table-measure-row,

@@ -76,8 +76,13 @@ export class CustomersController {
   }
 
   @Get(':id')
-  get(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
-    return this.customers.get(user, id);
+  get(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Query('view') view?: string) {
+    return this.customers.get(user, id, view !== 'overview');
+  }
+
+  @Get(':id/changes')
+  changes(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.customers.changes(user, id);
   }
 
   @Post()

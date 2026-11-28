@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import {
   AssignmentStatus,
+  type AuditLog,
   CustomerMainStatus,
   IntentionLevel,
   OrderStatus,
@@ -296,9 +297,9 @@ export class CustomersService {
     return { items: enriched, total, page, pageSize };
   }
 
-  async get(user: AuthUser, id: number) {
+  async get(user: AuthUser, id: number, includeChanges = true) {
     const c = await this.prisma.customer.findFirst({
-      where: { id, deletedAt: null, ...customerScopeWhere(user) },
+      where: { AND: [{ id, deletedAt: null }, customerScopeWhere(user)] },
       include: {
         channel: true,
         acquisitionChannel: true,
@@ -309,19 +310,42 @@ export class CustomersService {
       },
     });
     if (!c) throw new NotFoundException('客户不存在或无权访问');
-    const changes = await this.prisma.auditLog.findMany({
-      where: { relatedType: 'Customer', relatedId: id }, orderBy: { id: 'desc' }, take: 200,
-    });
-    const userIds = [...new Set([...c.followUps.map((f) => f.followUserId), ...changes.map((log) => log.operatorId)].filter((uid): uid is number => uid != null))];
-    const operators = await this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } });
-    const names = new Map(operators.map((operator) => [operator.id, operator.name]));
+    const userIds = [...new Set(c.followUps.flatMap(f =>
+      f.importedAuthorName == null && f.followUserId != null ? [f.followUserId] : [],
+    ))];
+    const [operators, changes] = await Promise.all([
+      userIds.length ? this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : [],
+      includeChanges ? this.readChanges(id) : undefined,
+    ]);
+    const names = new Map<number, string>(operators.map(({ id, name }) => [id, name] as const));
     return { ...c,
       salesOwners: c.salesMembers.map((member) => member.user),
       followUps: c.followUps.map((follow) => ({ ...follow, operatorName: follow.importedAuthorName
         ?? (follow.followUserId == null ? undefined : names.get(follow.followUserId)) ?? '未知用户' })),
-      changes: changes.map((change) => ({ ...change, operatorName: change.operatorId ? names.get(change.operatorId) ?? '未知用户' : '系统' })),
+      ...(changes && { changes }),
       orders: c.orders.map((order) => ({ ...order, salesOwners: order.salesMembers.map((member) => member.user) })),
     };
+  }
+
+  async changes(user: AuthUser, id: number) {
+    const customer = await this.prisma.customer.findFirst({
+      where: { AND: [{ id, deletedAt: null }, customerScopeWhere(user)] },
+      select: { id: true },
+    });
+    if (!customer) throw new NotFoundException('客户不存在或无权访问');
+    return this.readChanges(id);
+  }
+
+  private readChanges(id: number) {
+    return this.prisma.$queryRaw<(AuditLog & { operatorName: string })[]>`
+      SELECT log.*, CASE WHEN log."operatorId" IS NULL OR log."operatorId" = 0 THEN '系统'
+                         ELSE COALESCE(u.name, '未知用户') END AS "operatorName"
+      FROM "AuditLog" AS log
+      LEFT JOIN "User" AS u ON u.id = log."operatorId"
+      WHERE log."relatedType" = 'Customer' AND log."relatedId" = ${id}
+      ORDER BY log.id DESC
+      LIMIT 200
+    `;
   }
 
   /** 在用户可写范围内取客户（找不到即无权/不存在） */

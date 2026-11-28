@@ -128,7 +128,7 @@ interface CustomerDetails {
   realName?: string | null
   updatedAt: string
   salesOwners: NamedReference[]
-  changes: CustomerChange[]
+  changes?: CustomerChange[]
   customerNo: string
   mainStatus: string
   intentionLevel: string | null
@@ -155,6 +155,43 @@ interface FollowFormValues {
   content: string
   result?: string
   nextFollowUpAt?: string
+}
+
+function CustomerChangeHistory({ id, initial }: { id: string; initial?: CustomerChange[] }) {
+  const [changes, setChanges] = useState<CustomerChange[] | null>(null)
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    if (initial) return
+    const controller = new AbortController()
+    client.get<CustomerChange[]>(`/customers/${id}/changes`, { noCache: true, signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setChanges(data) })
+      .catch(err => { if (!controller.signal.aborted) setError(apiErrorMessage(err, '修改记录加载失败')) })
+    return () => controller.abort()
+  }, [id, initial, attempt])
+
+  if (error) return <Alert type="error" showIcon message={error} action={
+    <Button size="small" onClick={() => { setError(''); setAttempt(n => n + 1) }}>重试</Button>
+  } />
+  return (
+    <Table<CustomerChange>
+      {...smallTableProps}
+      rowKey="id"
+      loading={!initial && changes === null}
+      dataSource={initial ?? changes ?? []}
+      pagination={{ pageSize: 20 }}
+      columns={[
+        { title: '时间', dataIndex: 'createdAt', width: COL.datetime, render: (t: string) => dayjs(t).format('YYYY-MM-DD HH:mm:ss') },
+        { title: '操作人', dataIndex: 'operatorName', width: COL.person },
+        { title: '操作', dataIndex: 'action', width: COL.text, render: (action: string) => CHANGE_LABEL[action] || action },
+        { title: '字段', dataIndex: 'fieldName', width: COL.text, render: (field: string | null) => field ? CHANGE_LABEL[field] || field : '—' },
+        { title: '修改前', width: COL.note, render: (_: unknown, row) => changeValue(row.oldValue, row.fieldName) },
+        { title: '修改后', width: COL.note, render: (_: unknown, row) => changeValue(row.newValue, row.fieldName) },
+        { title: '说明', dataIndex: 'reason', width: COL.note },
+      ]}
+    />
+  )
 }
 
 export default function CustomerDetail() {
@@ -195,6 +232,7 @@ export default function CustomerDetail() {
     customerRequests.current.set(customerId, requestId)
     const { data } = await client.get<CustomerDetails>(`/customers/${customerId}`, {
       noCache: true,
+      params: { view: 'overview' },
       signal,
     })
     if (mountedRef.current && !signal?.aborted && requestId === customerRequests.current.get(customerId)) {
@@ -231,19 +269,21 @@ export default function CustomerDetail() {
   useEffect(() => {
     if (!customerId) return
     const controller = new AbortController()
-    void loadCustomer(controller.signal).catch((error: unknown) => {
+    void loadCustomer(controller.signal).then(() => {
+      if (controller.signal.aborted) return
+      return loadAttachments(controller.signal).catch((error: unknown) => {
+        if (mountedRef.current && !controller.signal.aborted) {
+          setAttachmentErrors((current) => ({
+            ...current,
+            [customerId]: apiErrorMessage(error, '附件加载失败'),
+          }))
+        }
+      })
+    }).catch((error: unknown) => {
       if (mountedRef.current && !controller.signal.aborted) {
         setLoadErrors((current) => ({
           ...current,
           [customerId]: apiErrorMessage(error, '客户详情加载失败'),
-        }))
-      }
-    })
-    void loadAttachments(controller.signal).catch((error: unknown) => {
-      if (mountedRef.current && !controller.signal.aborted) {
-        setAttachmentErrors((current) => ({
-          ...current,
-          [customerId]: apiErrorMessage(error, '附件加载失败'),
         }))
       }
     })
@@ -417,6 +457,7 @@ export default function CustomerDetail() {
       </Card>
 
       <Tabs
+        key={customerId}
         items={[
           {
             key: 'follow',
@@ -479,23 +520,7 @@ export default function CustomerDetail() {
           {
             key: 'changes',
             label: '修改记录',
-            children: (
-              <Table<CustomerChange>
-                {...smallTableProps}
-                rowKey="id"
-                dataSource={c.changes || []}
-                pagination={{ pageSize: 20 }}
-                columns={[
-                  { title: '时间', dataIndex: 'createdAt', width: COL.datetime, render: (t: string) => dayjs(t).format('YYYY-MM-DD HH:mm:ss') },
-                  { title: '操作人', dataIndex: 'operatorName', width: COL.person },
-                  { title: '操作', dataIndex: 'action', width: COL.text, render: (action: string) => CHANGE_LABEL[action] || action },
-                  { title: '字段', dataIndex: 'fieldName', width: COL.text, render: (field: string | null) => field ? CHANGE_LABEL[field] || field : '—' },
-                  { title: '修改前', width: COL.note, render: (_: unknown, row) => changeValue(row.oldValue, row.fieldName) },
-                  { title: '修改后', width: COL.note, render: (_: unknown, row) => changeValue(row.newValue, row.fieldName) },
-                  { title: '说明', dataIndex: 'reason', width: COL.note },
-                ]}
-              />
-            ),
+            children: <CustomerChangeHistory key={`${customerId}:${c.updatedAt}:${reloadKey}`} id={customerId} initial={c.changes} />,
           },
           {
             key: 'referrals',
@@ -518,7 +543,7 @@ export default function CustomerDetail() {
           },
           {
             key: 'attachments',
-            label: `附件 (${attachments.length})`,
+            label: attachmentsByCustomer[customerId] ? `附件 (${attachments.length})` : '附件',
             children: (
               <>
                 {attachmentError && (

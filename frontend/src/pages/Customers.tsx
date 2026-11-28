@@ -135,6 +135,7 @@ interface ImportSummary {
 }
 
 const UNASSIGNED_FILTER = '__UNASSIGNED__'
+const listBodyHeight = () => Math.max(160, window.innerHeight - 320)
 const customerStatusCssVars = (status: string) => {
   const style = CUSTOMER_STATUS_STYLE[status]
   return {
@@ -199,6 +200,14 @@ export default function Customers() {
   const [editForm] = Form.useForm<CustomerFormValues>()
   const [editSourceCat, setEditSourceCat] = useState<SourceCategory>('SELF')
   const [inlineUpdatingId, setInlineUpdatingId] = useState<number | null>(null)
+  const [bodyHeight, setBodyHeight] = useState(listBodyHeight)
+  useEffect(() => {
+    // Load the detail UI while browsing the list. Customer data is requested on navigation.
+    void import('./CustomerDetail').catch(() => {})
+    const resize = () => setBodyHeight(listBodyHeight())
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
   const watchedName = Form.useWatch('name', form)
   const watchedSource = Form.useWatch('sourceCategory', form)
   const watchedChannel = Form.useWatch('channelId', form)
@@ -596,6 +605,8 @@ export default function Customers() {
 
       <Table
         {...scrollTableProps}
+        virtual
+        scroll={{ x: columns.reduce((width, column) => width + Number(column.width), 0), y: bodyHeight }}
         className="customer-list-table"
         rowKey="id"
         loading={loading}
