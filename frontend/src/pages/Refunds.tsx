@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   Button,
@@ -85,7 +86,10 @@ function monthFilters(rows: RefundRow[]) {
 
 const fetchRefunds = (signal?: AbortSignal) => client.get<RefundRow[]>('/refunds', { signal })
 
-export default function Refunds({ search }: { search: string }) {
+export default function Refunds({ search, createButtonContainer }: {
+  search: string
+  createButtonContainer: HTMLDivElement | null
+}) {
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
   const nav = useNavigate()
@@ -165,7 +169,10 @@ export default function Refunds({ search }: { search: string }) {
 
   return (
     <div>
-      <Button type="primary" style={{ marginBottom: 16 }} onClick={openCreate}>发起退款</Button>
+      {createButtonContainer && createPortal(
+        <Button type="primary" onClick={openCreate}>发起退款</Button>,
+        createButtonContainer,
+      )}
       <Table<RefundRow>
         {...scrollTableProps}
         className="refunds-list-table full-height-list-table"

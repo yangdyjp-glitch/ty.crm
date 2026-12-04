@@ -8,7 +8,7 @@ import Refunds from './Refunds'
 export default function PaymentsAndRefunds() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [search, setSearch] = useState('')
-  const [paymentButtonContainer, setPaymentButtonContainer] = useState<HTMLDivElement | null>(null)
+  const [createButtonContainer, setCreateButtonContainer] = useState<HTMLDivElement | null>(null)
   const activeKey = searchParams.get('tab') === 'refunds' ? 'refunds' : 'payments'
 
   return (
@@ -17,7 +17,7 @@ export default function PaymentsAndRefunds() {
       activeKey={activeKey}
       tabBarExtraContent={
         <>
-          <div ref={setPaymentButtonContainer} />
+          <div ref={setCreateButtonContainer} />
           <CustomerSearch value={search} onChange={setSearch} />
         </>
       }
@@ -27,10 +27,16 @@ export default function PaymentsAndRefunds() {
           key: 'payments', label: '收款',
           children: <Payments
             search={search}
-            createButtonContainer={activeKey === 'payments' ? paymentButtonContainer : null}
+            createButtonContainer={activeKey === 'payments' ? createButtonContainer : null}
           />,
         },
-        { key: 'refunds', label: '退款', children: <Refunds search={search} /> },
+        {
+          key: 'refunds', label: '退款',
+          children: <Refunds
+            search={search}
+            createButtonContainer={activeKey === 'refunds' ? createButtonContainer : null}
+          />,
+        },
       ]}
     />
   )
