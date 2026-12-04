@@ -302,6 +302,18 @@ td.ant-table-cell[align='right'] {
 .full-height-list-table .ant-table-body {
   min-height: calc(100vh - 340px);
 }
+.payments-refunds-tabs > .ant-tabs-nav > .ant-tabs-nav-wrap {
+  flex: 0 0 auto;
+}
+.payments-refunds-tabs > .ant-tabs-nav > .ant-tabs-extra-content {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-inline-start: 24px;
+}
 .cash-accounts-table .ant-table-body {
   min-height: calc(100vh - 292px);
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   Button,
@@ -125,7 +126,10 @@ function monthFilters<T>(rows: T[], getValue: (row: T) => string) {
     .map((value) => ({ value, text: value === EMPTY_FILTER ? '未到账' : value === '__CONFIRMED_WITHOUT_DATE__' ? '已到账（日期未填）' : value }))
 }
 
-export default function Payments({ search }: { search: string }) {
+export default function Payments({ search, createButtonContainer }: {
+  search: string
+  createButtonContainer: HTMLDivElement | null
+}) {
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
   const nav = useNavigate()
@@ -254,7 +258,10 @@ export default function Payments({ search }: { search: string }) {
 
   return (
     <div>
-      <Button type="primary" style={{ marginBottom: 16 }} onClick={openCreate}>录入收款</Button>
+      {createButtonContainer && createPortal(
+        <Button type="primary" onClick={openCreate}>录入收款</Button>,
+        createButtonContainer,
+      )}
       <Table
         {...scrollTableProps}
         className="payments-list-table full-height-list-table"
