@@ -16,6 +16,7 @@ import {
 import type { TableColumnsType } from 'antd'
 import dayjs from 'dayjs'
 import { ActionBtn, DeleteBtn } from '../components/Actions'
+import CustomerSearch from '../components/CustomerSearch'
 import { COL, scrollTableProps } from '../components/tableLayout'
 import client from '../api/client'
 import { apiErrorMessage } from '../api/errors'
@@ -23,6 +24,7 @@ import { useAuth } from '../auth/AuthContext'
 import { loadProducts } from '../api/options'
 import { CURRENCY_LABEL, ORDER_STATUS_LABEL, fmtDate, fmtMoney, todayDate } from '../api/types'
 import { moneyIn } from '../api/money'
+import { filterByCustomer } from '../utils/customerSearch'
 
 type MoneyValue = number | string | null | undefined
 
@@ -175,6 +177,7 @@ export default function Orders() {
   const isAdmin = user?.role === 'ADMIN'
   const nav = useNavigate()
   const [data, setData] = useState<OrderListResponse>({ items: [], total: 0 })
+  const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
   const [open, setOpen] = useState(false)
@@ -314,6 +317,7 @@ export default function Orders() {
     }
   }
 
+  const visibleOrders = useMemo(() => filterByCustomer(data.items, search), [data.items, search])
   const signedMonthFilters = useMemo(() => monthFilters(data.items), [data.items])
   const productFilters = useMemo(
     () => uniqueFilters(data.items, (r) => r.product?.id, (r) => r.product?.name),
@@ -407,14 +411,17 @@ export default function Orders() {
   return (
     <div>
       {modalContext}
-      <Button type="primary" style={{ marginBottom: 16 }} onClick={openCreate}>签约（新建订单）</Button>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <Button type="primary" onClick={openCreate}>签约（新建订单）</Button>
+        <CustomerSearch value={search} onChange={setSearch} />
+      </div>
       <Table
         {...scrollTableProps}
         className="orders-list-table"
         rowKey="id"
         loading={loading}
         columns={columns}
-        dataSource={data.items}
+        dataSource={visibleOrders}
       />
       <Modal title="签约（首款必填 / 尾款选填）" open={open} onCancel={() => setOpen(false)} onOk={submit} confirmLoading={submitting} okText={submitting ? '处理中…' : '确定'} maskClosable={false} cancelButtonProps={{ disabled: submitting }} destroyOnClose>
         <Form form={form} layout="vertical" initialValues={{ currency: 'JPY' }}>

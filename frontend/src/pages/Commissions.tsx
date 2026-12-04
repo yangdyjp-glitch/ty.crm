@@ -3,7 +3,9 @@ import { Modal, Select, Space, Table, Tabs, Tag, message } from 'antd'
 import client from '../api/client'
 import { apiErrorMessage } from '../api/errors'
 import { ActionBtn, DeleteBtn } from '../components/Actions'
+import CustomerSearch from '../components/CustomerSearch'
 import { COL, scrollTableProps } from '../components/tableLayout'
+import { filterByCustomer, type CustomerSearchIdentity } from '../utils/customerSearch'
 import {
   COMMISSION_STATUS_COLOR,
   COMMISSION_STATUS_LABEL,
@@ -17,8 +19,8 @@ type MoneyValue = number | string
 interface CommissionRow {
   id: number
   recordKey: string
-  customer?: { name?: string | null } | null
-  order?: { orderNo?: string | null } | null
+  customer?: CustomerSearchIdentity | null
+  order?: { orderNo?: string | null; signedCustomerName?: string | null } | null
   paymentId?: number | null
   paymentNo?: string | null
   paymentRemark?: string | null
@@ -39,6 +41,8 @@ interface CommissionRow {
 interface CashAccountRow {
   orderId: number
   customerName: string
+  customer?: CustomerSearchIdentity
+  signedCustomerName?: string | null
   channelName?: string | null
   rebateStatus: string
   fundSettlementMode: string
@@ -126,6 +130,7 @@ function uniqueFilters<T>(rows: T[], getValue: (row: T) => unknown, getText: (ro
 
 export default function Commissions() {
   const [activeTab, setActiveTab] = useState('cash')
+  const [search, setSearch] = useState('')
   const [data, setData] = useState<ListResponse<CommissionRow>>({ items: [], total: 0 })
   const [status, setStatus] = useState<string>()
   const [loading, setLoading] = useState(true)
@@ -230,6 +235,8 @@ export default function Commissions() {
     }
   }
 
+  const visibleCommissions = useMemo(() => filterByCustomer(data.items, search), [data.items, search])
+  const visibleAccounts = useMemo(() => filterByCustomer(cashData.items, search), [cashData.items, search])
   const settlementChannelFilters = useMemo(
     () => uniqueFilters(data.items, (r) => r.channelNameSnapshot),
     [data.items],
@@ -280,7 +287,7 @@ export default function Commissions() {
         className="settlement-list-table full-height-list-table"
         rowKey="recordKey"
         loading={loading}
-        dataSource={data.items}
+        dataSource={visibleCommissions}
         columns={[
           { title: '客户', width: COL.person, render: (_, r) => r.customer?.name },
           {
@@ -406,7 +413,7 @@ export default function Commissions() {
       className="cash-accounts-table full-height-list-table"
       rowKey="orderId"
       loading={cashLoading}
-      dataSource={cashData.items}
+      dataSource={visibleAccounts}
       columns={[
         { title: '客户名称', dataIndex: 'customerName', width: COL.person },
         {
@@ -453,6 +460,7 @@ export default function Commissions() {
   return (
     <Tabs
       activeKey={activeTab}
+      tabBarExtraContent={<CustomerSearch value={search} onChange={setSearch} />}
       onChange={(key) => {
         if (key === 'cash') setCashLoading(true)
         else setLoading(true)

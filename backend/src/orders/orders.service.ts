@@ -19,6 +19,7 @@ import { CustomersService } from '../customers/customers.service';
 import { CommissionsService } from '../commissions/commissions.service';
 import { AuthUser } from '../auth/current-user.decorator';
 import { customerScopeWhere } from '../common/scope';
+import { customerSearchSelect } from '../common/customer-identity';
 import { nextPairedNo } from '../common/util';
 import { roundMoney } from '../common/finance';
 import { readPage } from '../common/read-page';
@@ -223,9 +224,8 @@ export class OrdersService {
           salesMembers: { include: { user: { select: { id: true, name: true } } } },
           customer: {
             select: {
+              ...customerSearchSelect,
               id: true,
-              name: true,
-              customerNo: true,
               ownerUserId: true,
             },
           },

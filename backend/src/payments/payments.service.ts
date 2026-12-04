@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CommissionsService } from '../commissions/commissions.service';
 import { AuthUser } from '../auth/current-user.decorator';
 import { customerScopeWhere } from '../common/scope';
+import { customerSearchSelect } from '../common/customer-identity';
 import { nextPairedNo } from '../common/util';
 import { roundMoney } from '../common/finance';
 import { CreatePaymentDto, UpdatePaymentDto } from './dto/payment.dto';
@@ -199,8 +200,8 @@ export class PaymentsService {
         order: { select: { id: true, orderNo: true, signedCustomerName: true, receivableAmount: true, paidAmount: true, unpaidAmount: true } },
         customer: {
           select: {
+            ...customerSearchSelect,
             id: true,
-            name: true,
             channelNameSnapshot: true,
             channel: { select: { id: true, name: true } },
             acquisitionChannel: { select: { id: true, name: true } },

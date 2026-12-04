@@ -29,6 +29,7 @@ import {
   todayDate,
 } from '../api/types'
 import { moneyOut } from '../api/money'
+import { filterByCustomer, type CustomerSearchIdentity } from '../utils/customerSearch'
 
 type RefundRow = {
   id: number
@@ -36,7 +37,7 @@ type RefundRow = {
   appliedAt?: string | null
   createdAt: string
   completedAt?: string | null
-  customer?: { id: number; name: string } | null
+  customer?: (CustomerSearchIdentity & { id: number }) | null
   order?: { signedCustomerName?: string | null } | null
   nominalAmount: number | string
   cashAmount: number | string
@@ -84,7 +85,7 @@ function monthFilters(rows: RefundRow[]) {
 
 const fetchRefunds = (signal?: AbortSignal) => client.get<RefundRow[]>('/refunds', { signal })
 
-export default function Refunds() {
+export default function Refunds({ search }: { search: string }) {
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
   const nav = useNavigate()
@@ -159,6 +160,7 @@ export default function Refunds() {
     }
   }
 
+  const visibleRefunds = useMemo(() => filterByCustomer(rows, search), [rows, search])
   const arrivalMonthFilters = useMemo(() => monthFilters(rows), [rows])
 
   return (
@@ -169,7 +171,7 @@ export default function Refunds() {
         className="refunds-list-table full-height-list-table"
         rowKey="id"
         loading={loading}
-        dataSource={rows}
+        dataSource={visibleRefunds}
         columns={[
           { title: '退款号', dataIndex: 'refundNo', width: COL.no },
           { title: '登记时间', dataIndex: 'appliedAt', width: COL.date, render: (t: string | null, r) => fmtDate(t ?? r.createdAt) },

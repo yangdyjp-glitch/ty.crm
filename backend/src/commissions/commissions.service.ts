@@ -20,6 +20,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/current-user.decorator';
 import { nextPairedNo } from '../common/util';
 import { readPage } from '../common/read-page';
+import { customerSearchSelect } from '../common/customer-identity';
 import { cashRebateStatus, commissionOutstanding, hasSettledCommission, settlementDisplayStatus } from '../common/commission-status';
 import {
   commissionQuote,
@@ -654,10 +655,11 @@ export class CommissionsService {
       where,
       orderBy: { id: 'desc' },
       include: {
-        customer: { select: { name: true } },
+        customer: { select: customerSearchSelect },
         order: {
           select: {
             orderNo: true,
+            signedCustomerName: true,
             paidAmount: true,
             receivableAmount: true,
             payments: {
@@ -746,7 +748,7 @@ export class CommissionsService {
         include: {
           customer: {
             select: {
-              name: true,
+              ...customerSearchSelect,
               channelNameSnapshot: true,
               channel: { select: { name: true } },
               acquisitionChannel: { select: { name: true } },
@@ -782,6 +784,12 @@ export class CommissionsService {
       return {
         orderId: order.id,
         customerName: order.customer.name,
+        customer: {
+          name: order.customer.name,
+          realName: order.customer.realName,
+          customerNo: order.customer.customerNo,
+        },
+        signedCustomerName: order.signedCustomerName,
         channelName:
           commission?.channelNameSnapshot ||
           order.customer.channelNameSnapshot ||

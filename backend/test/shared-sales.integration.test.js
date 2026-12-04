@@ -5,6 +5,7 @@ const bcrypt = require('bcryptjs');
 const { CustomersService } = require('../dist/customers/customers.service');
 const { OrdersService } = require('../dist/orders/orders.service');
 const { PaymentsService } = require('../dist/payments/payments.service');
+const { RefundsService } = require('../dist/refunds/refunds.service');
 const { ReportsService } = require('../dist/reports/reports.service');
 const { CommissionsService } = require('../dist/commissions/commissions.service');
 const { LedgerService } = require('../dist/ledger/ledger.service');
@@ -245,5 +246,30 @@ test('shared sales end-to-end with real PostgreSQL', { skip: !url }, async (t) =
     backfill();
     assert.equal((await customers.get(admin, legacy.id)).realName, '更新的真名');
     assert.equal((await orders.get(admin, oldOrders[0].id)).signedCustomerName, legacy.name);
+  });
+  await t.test('financial lists expose the current customer identity alongside the historical signing name', async () => {
+    const lead = await customers.create(a, { ...identity, name: '搜索用称呼' });
+    const order = await orders.create(a, {
+      customerId: lead.id, productId: product.id, currency: 'CNY', firstPaymentAmount: 10000,
+      signedCustomerName: '签约时姓名', expectedRealName: lead.name,
+    });
+    const before = await customers.get(a, lead.id);
+    await customers.update(a, lead.id, { expectedUpdatedAt: before.updatedAt.toISOString(), realName: '现在的姓名' });
+    const refunds = new RefundsService(db, customers, commissions, new LedgerService(db), new AuditService(db));
+    await refunds.create(a, { orderId: order.id, nominalAmount: 500, reason: 'CUSTOMER' });
+    const [orderPage, paymentRows, refundRows, commissionPage, cashPage] = await Promise.all([
+      orders.list(a, { all: '1', customerId: String(lead.id) }),
+      payments.list(a, { orderId: String(order.id) }),
+      refunds.list(a, { orderId: String(order.id) }),
+      commissions.list({ all: '1' }),
+      commissions.cashAccounts({ all: '1' }),
+    ]);
+    for (const row of [orderPage.items[0], paymentRows[0], refundRows[0],
+      commissionPage.items.find(item => item.orderId === order.id), cashPage.items.find(item => item.orderId === order.id)]) {
+      assert.equal(row.customer.name, lead.name);
+      assert.equal(row.customer.customerNo, lead.customerNo);
+      assert.equal(row.customer.realName, '现在的姓名');
+      assert.equal(row.signedCustomerName ?? row.order?.signedCustomerName, '签约时姓名');
+    }
   });
 });

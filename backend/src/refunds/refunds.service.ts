@@ -17,6 +17,7 @@ import { LedgerService } from '../ledger/ledger.service';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/current-user.decorator';
 import { customerScopeWhere } from '../common/scope';
+import { customerSearchSelect } from '../common/customer-identity';
 import { nextPairedNo } from '../common/util';
 import { CreateRefundDto } from './dto/refund.dto';
 import { refundBreakdown, roundMoney } from '../common/finance';
@@ -260,7 +261,7 @@ export class RefundsService {
       orderBy: { id: 'desc' },
       include: {
         order: { select: { id: true, orderNo: true, signedCustomerName: true } },
-        customer: { select: { id: true, name: true } },
+        customer: { select: { id: true, ...customerSearchSelect } },
       },
     });
   }

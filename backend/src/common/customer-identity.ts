@@ -1,5 +1,11 @@
 import { SourceCategory } from '@prisma/client';
 
+export const customerSearchSelect = {
+  name: true,
+  realName: true,
+  customerNo: true,
+} as const;
+
 export function normalizeCustomerName(name: string) {
   return name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 }

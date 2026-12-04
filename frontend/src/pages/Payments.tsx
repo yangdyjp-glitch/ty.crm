@@ -21,6 +21,7 @@ import { apiErrorMessage } from '../api/errors'
 import { useAuth } from '../auth/AuthContext'
 import { CURRENCY_LABEL, PAYMENT_CONFIRM_LABEL, fmtDate, fmtMoney } from '../api/types'
 import { moneyIn } from '../api/money'
+import { filterByCustomer, type CustomerSearchIdentity } from '../utils/customerSearch'
 
 type MoneyValue = number | string
 type PaymentConfirmStatus = 'PENDING' | 'CONFIRMED' | 'PROBLEM'
@@ -29,7 +30,7 @@ interface ChannelSummary {
   name?: string | null
 }
 
-interface CustomerSummary {
+interface CustomerSummary extends CustomerSearchIdentity {
   id: number
   name: string
   channelNameSnapshot?: string | null
@@ -124,7 +125,7 @@ function monthFilters<T>(rows: T[], getValue: (row: T) => string) {
     .map((value) => ({ value, text: value === EMPTY_FILTER ? '未到账' : value === '__CONFIRMED_WITHOUT_DATE__' ? '已到账（日期未填）' : value }))
 }
 
-export default function Payments() {
+export default function Payments({ search }: { search: string }) {
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
   const nav = useNavigate()
@@ -233,6 +234,7 @@ export default function Payments() {
     }
   }
 
+  const visiblePayments = useMemo(() => filterByCustomer(rows, search), [rows, search])
   const currencyFilters = useMemo(
     () => uniqueFilters(rows, (r) => r.currency, (r) => CURRENCY_LABEL[r.currency] || r.currency),
     [rows],
@@ -258,7 +260,7 @@ export default function Payments() {
         className="payments-list-table full-height-list-table"
         rowKey="id"
         loading={loading}
-        dataSource={rows}
+        dataSource={visiblePayments}
         columns={[
           { title: '收款号', dataIndex: 'paymentNo', width: COL.no },
           { title: '登记时间', dataIndex: 'createdAt', width: COL.date, render: fmtDate },
