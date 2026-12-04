@@ -84,7 +84,8 @@ export default function OrderDetail() {
   const { id } = useParams()
   const orderId = id ?? ''
   const nav = useNavigate()
-  const { search } = useLocation()
+  const { search, state } = useLocation()
+  const fromCustomerOrders = state?.fromCustomerOrders === true
   const [orders, setOrders] = useState<Record<string, OrderDetails>>({})
   const [loadErrors, setLoadErrors] = useState<Record<string, string>>({})
   const [reloadKey, setReloadKey] = useState(0)
@@ -221,8 +222,8 @@ export default function OrderDetail() {
           style={{ marginBottom: 12 }}
         />
       )}
-      <Button onClick={returnToList} style={{ marginBottom: 12 }}>
-        ← 返回订单列表
+      <Button onClick={fromCustomerOrders ? () => nav(-1) : returnToList} style={{ marginBottom: 12 }}>
+        ← {fromCustomerOrders ? '返回客户订单' : '返回订单列表'}
       </Button>
       <Card
         title={

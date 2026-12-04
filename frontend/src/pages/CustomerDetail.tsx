@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useLocation, useOutletContext, useParams } from 'react-router-dom'
+import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Button,
@@ -199,7 +199,9 @@ export default function CustomerDetail() {
   const { id } = useParams()
   const customerId = id ?? ''
   const overview = useOutletContext<CustomerOverviewRequests>()
-  const ticket: unknown = useLocation().state?.customerOverviewTicket
+  const { state } = useLocation()
+  const ticket: unknown = state?.customerOverviewTicket
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
   const [customers, setCustomers] = useState<Record<string, CustomerDetails>>({})
   const [loadErrors, setLoadErrors] = useState<Record<string, string>>({})
@@ -219,7 +221,7 @@ export default function CustomerDetail() {
   const aiSummary = aiSummaries[customerId] ?? null
   const loadError = loadErrors[customerId]
   const attachmentError = attachmentErrors[customerId]
-  const canFollow = user?.role === 'SALES' || user?.role === 'BUSINESS_SUPERVISOR' || user?.role === 'ADMIN'
+  const hasSalesAccess = user?.role === 'SALES' || user?.role === 'BUSINESS_SUPERVISOR' || user?.role === 'ADMIN'
   const isAdmin = user?.role === 'ADMIN'
 
   useEffect(() => {
@@ -400,7 +402,7 @@ export default function CustomerDetail() {
           </Space>
         }
         extra={
-          canFollow && (
+          hasSalesAccess && (
             <Space>
               <Select
                 size="small"
@@ -422,7 +424,7 @@ export default function CustomerDetail() {
           </Descriptions.Item>
           <Descriptions.Item label="客户称呼">{c.name}</Descriptions.Item>
           <Descriptions.Item label="真实姓名">
-            <Typography.Text editable={(canFollow || user?.role === 'MARKET') && {
+            <Typography.Text editable={(hasSalesAccess || user?.role === 'MARKET') && {
               tooltip: '修改真实姓名',
               onChange: async (value) => {
                 const realName = value.trim()
@@ -459,13 +461,20 @@ export default function CustomerDetail() {
 
       <Tabs
         key={customerId}
+        activeKey={searchParams.get('tab') || 'follow'}
+        onChange={(tab) => {
+          const next = new URLSearchParams(searchParams)
+          if (tab === 'follow') next.delete('tab')
+          else next.set('tab', tab)
+          setSearchParams(next, { replace: true, state })
+        }}
         items={[
           {
             key: 'follow',
             label: `跟进记录 (${c.followUps?.length || 0})`,
             children: (
               <>
-                {canFollow && (
+                {hasSalesAccess && (
                   <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setFollowOpen(true)}>
                     新增跟进
                   </Button>
@@ -497,7 +506,12 @@ export default function CustomerDetail() {
                 dataSource={c.orders || []}
                 pagination={false}
                 columns={[
-                  { title: '订单号', dataIndex: 'orderNo', width: COL.no },
+                  {
+                    title: '订单号', dataIndex: 'orderNo', width: COL.no,
+                    render: (orderNo: string, order: CustomerOrder) => hasSalesAccess
+                      ? <Link to={`/orders/${order.id}`} state={{ fromCustomerOrders: true }} style={{ textDecoration: 'underline' }}>{orderNo}</Link>
+                      : orderNo,
+                  },
                   { title: '签约销售', width: COL.person, render: (_: unknown, order: CustomerOrder) => order.salesOwners?.map((owner) => owner.name).join('、') || '未分配' },
                   { title: '时间', dataIndex: 'signedAt', width: COL.date, render: fmtDate },
                   { title: '币种', dataIndex: 'currency', width: COL.currency },
