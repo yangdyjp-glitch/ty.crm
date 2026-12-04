@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useLocation, useParams, useNavigate } from 'react-router-dom'
 import { Alert, Button, Card, Form, Input, InputNumber, Space, Spin, Table, Tag, message } from 'antd'
 import client from '../api/client'
 import { apiErrorMessage } from '../api/errors'
@@ -84,6 +84,7 @@ export default function OrderDetail() {
   const { id } = useParams()
   const orderId = id ?? ''
   const nav = useNavigate()
+  const { search } = useLocation()
   const [orders, setOrders] = useState<Record<string, OrderDetails>>({})
   const [loadErrors, setLoadErrors] = useState<Record<string, string>>({})
   const [reloadKey, setReloadKey] = useState(0)
@@ -197,6 +198,17 @@ export default function OrderDetail() {
     )
   }
 
+  const returnToList = () => {
+    const params = new URLSearchParams(search)
+    if (o.status === 'REFUNDED' || o.status === 'CANCELLED') {
+      params.set('tab', 'completed')
+      params.set('includeTerminated', '1')
+    } else if (o.status === 'COMPLETED') {
+      params.set('tab', 'completed')
+    }
+    nav({ pathname: '/orders', search: params.toString() })
+  }
+
   return (
     <div>
       {loadError && (
@@ -209,7 +221,7 @@ export default function OrderDetail() {
           style={{ marginBottom: 12 }}
         />
       )}
-      <Button onClick={() => nav('/orders')} style={{ marginBottom: 12 }}>
+      <Button onClick={returnToList} style={{ marginBottom: 12 }}>
         ← 返回订单列表
       </Button>
       <Card

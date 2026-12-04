@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 import {
   Button,
+  Checkbox,
   Form,
   Input,
   InputNumber,
@@ -10,6 +11,7 @@ import {
   Select,
   Space,
   Table,
+  Tabs,
   Tag,
   message,
 } from 'antd'
@@ -98,6 +100,10 @@ interface DeleteOrderErrorBody {
 }
 
 const EMPTY_FILTER = '__EMPTY__'
+const NOT_STARTED_STATUSES = ['PENDING_PAYMENT', 'PARTIAL_PAID', 'FULLY_PAID']
+const ACTIVE_STATUSES = [...NOT_STARTED_STATUSES, 'IN_SERVICE']
+const COMPLETED_STATUSES = ['COMPLETED']
+const CLOSED_STATUSES = [...COMPLETED_STATUSES, 'REFUNDED', 'CANCELLED']
 const ORDER_STATUS_COLOR: Record<string, string> = {
   PENDING_PAYMENT: 'orange',
   PARTIAL_PAID: 'gold',
@@ -176,6 +182,10 @@ export default function Orders() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
   const nav = useNavigate()
+  const [listParams, setListParams] = useSearchParams()
+  const activeTab = listParams.get('tab') === 'completed' ? 'completed' : 'active'
+  const includeTerminated = listParams.get('includeTerminated') === '1'
+  const openOrder = (id: number) => nav({ pathname: `/orders/${id}`, search: listParams.toString() })
   const [data, setData] = useState<OrderListResponse>({ items: [], total: 0 })
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -268,6 +278,7 @@ export default function Orders() {
       })
       message.success('已创建订单')
       setOpen(false)
+      if (activeTab === 'completed') setListParams({})
       reload()
     } catch (error: unknown) {
       message.error(apiErrorMessage(error, '创建失败'))
@@ -284,10 +295,19 @@ export default function Orders() {
     }
   }
 
-  const act = async (id: number, action: string) => {
-    await client.post(`/orders/${id}/${action}`)
-    message.success('已更新')
-    reload()
+  const act = async (id: number, action: 'start-service' | 'complete-service') => {
+    try {
+      const { data: updated } = await client.post<{ status: string }>(`/orders/${id}/${action}`)
+      setData((current) => ({
+        ...current,
+        items: current.items.map((order) => order.id === id ? { ...order, status: updated.status } : order),
+      }))
+      message.success(action === 'complete-service' ? '订单已移入「已完成服务」' : '已开始服务')
+    } catch (error: unknown) {
+      message.error(apiErrorMessage(error, '更新服务状态失败'))
+    } finally {
+      reload()
+    }
   }
 
   const doDelete = async (id: number) => {
@@ -336,8 +356,8 @@ export default function Orders() {
     [data.items],
   )
 
-  const columns: TableColumnsType<OrderRow> = [
-    { title: '订单号', dataIndex: 'orderNo', width: ORDER_COL.no, render: (orderNo: string, order) => <a onClick={() => nav(`/orders/${order.id}`)}>{orderNo}</a> },
+  const columns = (statuses: string[]): TableColumnsType<OrderRow> => [
+    { title: '订单号', dataIndex: 'orderNo', width: ORDER_COL.no, render: (orderNo: string, order) => <a onClick={() => openOrder(order.id)}>{orderNo}</a> },
     {
       title: '时间',
       dataIndex: 'signedAt',
@@ -378,10 +398,12 @@ export default function Orders() {
     { title: '已收', dataIndex: 'paidAmount', width: ORDER_COL.money, render: moneyIn, align: 'right' as const },
     { title: '未收', dataIndex: 'unpaidAmount', width: ORDER_COL.money, render: fmtMoney, align: 'right' as const },
     {
+      // Each status group keeps its own column filter selection.
+      key: `status-${statuses.join('-')}`,
       title: '确认状态',
       dataIndex: 'status',
       width: ORDER_COL.status,
-      filters: statusFilters,
+      filters: statuses.length > 1 ? statusFilters.filter((option) => statuses.includes(option.value)) : undefined,
       onFilter: (value, order) => filterValue(order.status) === value,
       render: (s: string) => <Tag color={ORDER_STATUS_COLOR[s]}>{ORDER_STATUS_LABEL[s]}</Tag>,
     },
@@ -390,8 +412,8 @@ export default function Orders() {
       width: ORDER_COL.action,
       render: (_value: unknown, order) => (
         <Space wrap>
-          <ActionBtn tone="view" onClick={() => nav(`/orders/${order.id}`)}>详情</ActionBtn>
-          {['FULLY_PAID', 'PARTIAL_PAID', 'PENDING_PAYMENT'].includes(order.status) && (
+          <ActionBtn tone="view" onClick={() => openOrder(order.id)}>详情</ActionBtn>
+          {NOT_STARTED_STATUSES.includes(order.status) && (
             <ActionBtn tone="confirm" onClick={() => act(order.id, 'start-service')}>开始服务</ActionBtn>
           )}
           {order.status === 'IN_SERVICE' && (
@@ -408,20 +430,50 @@ export default function Orders() {
     },
   ]
 
+  const orderTable = (statuses: string[]) => (
+    <Table
+      {...scrollTableProps}
+      className="orders-list-table"
+      rowKey="id"
+      loading={loading}
+      columns={columns(statuses)}
+      dataSource={visibleOrders.filter((order) => statuses.includes(order.status))}
+    />
+  )
+
   return (
     <div>
       {modalContext}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
-        <Button type="primary" onClick={openCreate}>签约（新建订单）</Button>
-        <CustomerSearch value={search} onChange={setSearch} />
-      </div>
-      <Table
-        {...scrollTableProps}
-        className="orders-list-table"
-        rowKey="id"
-        loading={loading}
-        columns={columns}
-        dataSource={visibleOrders}
+      <Tabs
+        activeKey={activeTab}
+        onChange={(key) => setListParams(key === 'completed' ? { tab: 'completed' } : {})}
+        tabBarExtraContent={
+          <Space wrap>
+            <Button type="primary" onClick={openCreate}>签约（新建订单）</Button>
+            <CustomerSearch value={search} onChange={setSearch} />
+          </Space>
+        }
+        items={[
+          { key: 'active', label: '未开始／服务中', children: orderTable(ACTIVE_STATUSES) },
+          {
+            key: 'completed',
+            label: '已完成服务',
+            children: (
+              <>
+                <Checkbox
+                  style={{ marginBottom: 12 }}
+                  checked={includeTerminated}
+                  onChange={(event) => setListParams(event.target.checked
+                    ? { tab: 'completed', includeTerminated: '1' }
+                    : { tab: 'completed' }, { replace: true })}
+                >
+                  同时显示已退款、已取消的订单
+                </Checkbox>
+                {orderTable(includeTerminated ? CLOSED_STATUSES : COMPLETED_STATUSES)}
+              </>
+            ),
+          },
+        ]}
       />
       <Modal title="签约（首款必填 / 尾款选填）" open={open} onCancel={() => setOpen(false)} onOk={submit} confirmLoading={submitting} okText={submitting ? '处理中…' : '确定'} maskClosable={false} cancelButtonProps={{ disabled: submitting }} destroyOnClose>
         <Form form={form} layout="vertical" initialValues={{ currency: 'JPY' }}>
