@@ -11,6 +11,14 @@ export interface TyaiIdentity {
   phase?: 'prepare' | 'apply';
 }
 
+export class TyaiAssertionError extends Error {
+  readonly status = 401;
+
+  constructor() {
+    super('TYAI 身份验证失败');
+  }
+}
+
 /** Railway supplies only the portal's public verification key to business modules. */
 export function readTyai(raw: unknown, app: string, method: string, path: string): TyaiIdentity | null {
   if (raw == null) return null;
@@ -29,7 +37,7 @@ export function readTyai(raw: unknown, app: string, method: string, path: string
         !['user', 'directory', 'provision'].includes(data.kind) || typeof data.sub !== 'string') throw new Error();
     return data;
   } catch {
-    throw Object.assign(new Error('TYAI 身份验证失败'), { status: 401 });
+    throw new TyaiAssertionError();
   }
 }
 

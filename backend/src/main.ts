@@ -4,7 +4,7 @@ import compression from 'compression';
 import { AppModule } from './app.module';
 import type { Request, Response, NextFunction } from 'express';
 import { TyaiUsers } from './auth/tyai';
-import { readTyai } from './auth/tyai-assertion';
+import { readTyai, TyaiAssertionError } from './auth/tyai-assertion';
 import type { AuthUser } from './auth/current-user.decorator';
 
 async function bootstrap() {
@@ -27,6 +27,10 @@ async function bootstrap() {
     }catch(error){
       const e=error as Error&{status?:number;getStatus?:()=>number};
       const status=e.getStatus?.()||e.status||500;
+      // Only this rejection happens before authentication hands a request to a business handler.
+      if (error instanceof TyaiAssertionError) {
+        res.setHeader('X-TYAI-Assertion-Rejected-At', String(Date.now()));
+      }
       res.status(status).json({message:status===500?'账号服务暂不可用':e.message});
     }
   });

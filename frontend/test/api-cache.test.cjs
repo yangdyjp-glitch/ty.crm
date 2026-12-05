@@ -18,11 +18,13 @@ function loadModule(filename, localRequire, storage, window) {
   return mod.exports;
 }
 
-function api(pathname = '/') {
+function api(pathname = '/', checkSession) {
   const storage = { getItem: () => 'legacy-browser-token', removeItem() {} };
   const sessionData = new Map();
+  const redirects = [];
   const window = {
-    location: { pathname, search: '', hash: '', href: pathname },
+    location: { pathname, search: '', hash: '', href: pathname, replace: url => redirects.push(url) },
+    fetch: checkSession,
     sessionStorage: { getItem: (key) => sessionData.get(key) ?? null, removeItem: (key) => sessionData.delete(key) },
   };
   const portal = loadModule('portal.ts', require, storage, window);
@@ -33,7 +35,7 @@ function api(pathname = '/') {
     calls.push(config);
     return { data: { revision: calls.length }, status: 200, statusText: 'OK', headers: {}, config };
   };
-  return { client, calls, portal, sessionData };
+  return { client, calls, portal, sessionData, redirects };
 }
 
 test('customer duplicate checks preserve loaded channel options', async () => {
@@ -87,6 +89,50 @@ test('standalone CRM keeps its existing API and login token', async () => {
   await client.get('/orders/5');
   assert.equal(calls[0].baseURL, 'https://legacy.test/api');
   assert.equal(calls[0].headers.get('Authorization'), 'Bearer legacy-browser-token');
+});
+
+test('module rejection keeps the current page and identity when the portal session is active or unavailable', async () => {
+  for (const checkSession of [
+    async () => ({ ok: true, json: async () => ({ user: { id: 'staff' } }) }),
+    async () => ({ ok: false }),
+    async () => { throw new Error('offline'); },
+  ]) {
+    const { client, portal, sessionData, redirects } = api('/crm/orders', checkSession);
+    sessionData.set(portal.impersonationKey, 'current-tab');
+    let attempts = 0;
+    client.defaults.adapter = async config => {
+      attempts++;
+      throw Object.assign(new Error('module rejected identity'), { config, response: { status: 401 } });
+    };
+    await assert.rejects(client.post('/orders/7/start-service'));
+    assert.equal(attempts, 1);
+    assert.deepEqual(redirects, []);
+    assert.equal(sessionData.get(portal.impersonationKey), 'current-tab');
+  }
+});
+
+test('simultaneous expired requests share one portal session check and one login navigation', async () => {
+  let resolveSession, checks = 0;
+  const session = new Promise(resolve => { resolveSession = resolve; });
+  const { client, portal, redirects, sessionData } = api('/crm/orders', (url, options) => {
+    checks++;
+    assert.equal(url, '/api/session');
+    assert.equal(options.cache, 'no-store');
+    return session;
+  });
+  sessionData.set(portal.impersonationKey, 'old-tab');
+  client.defaults.adapter = async config => {
+    throw Object.assign(new Error('expired'), { config, response: { status: 401 } });
+  };
+  const requests = Promise.allSettled([client.get('/orders'), client.get('/notifications/unread-count')]);
+  await new Promise(setImmediate);
+  assert.equal(checks, 1);
+  resolveSession({ ok: true, json: async () => ({ user: null }) });
+  assert.ok((await requests).every(result => result.status === 'rejected'));
+  await portal.redirectIfPortalSessionExpired();
+  assert.equal(checks, 1);
+  assert.deepEqual(redirects, ['/?next=%2Fcrm%2Forders']);
+  assert.equal(sessionData.has(portal.impersonationKey), false);
 });
 
 function customerOverview() {

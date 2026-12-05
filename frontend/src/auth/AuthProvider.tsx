@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Button, Result, message } from 'antd'
 import { isAxiosError } from 'axios'
 import client, { clearApiCache } from '../api/client'
-import { impersonationKey, inPortal, portalLoginUrl } from '../portal'
+import { impersonationKey, inPortal, portalLoginUrl, redirectIfPortalSessionExpired } from '../portal'
 import {
   AuthContext,
   type AuthContextValue,
@@ -70,8 +70,8 @@ async function portalUser(signal: AbortSignal) {
     response = await getMe()
   } catch (error) {
     const status = isAxiosError(error) ? error.response?.status : undefined
-    if (signal.aborted || (status !== 401 && status !== 403) || !window.sessionStorage.getItem(impersonationKey)) throw error
-    // A former administrator's per-tab impersonation may outlive their TYAI session.
+    if (signal.aborted || status !== 403 || !window.sessionStorage.getItem(impersonationKey)) throw error
+    // A disabled impersonation target can be denied while the TYAI account remains available.
     window.sessionStorage.removeItem(impersonationKey)
     response = await getMe()
   }
@@ -100,10 +100,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         if (request.signal.aborted) return
         const status = isAxiosError(error) ? error.response?.status : undefined
-        if (status === 401) {
-          window.location.replace(portalLoginUrl())
-          return
-        }
+        if (status === 401 && await redirectIfPortalSessionExpired()) return
+        if (request.signal.aborted) return
         setUser(null)
         setAccess(status === 403 ? 'denied' : 'failed')
       }

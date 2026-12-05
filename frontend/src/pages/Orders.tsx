@@ -192,6 +192,7 @@ export default function Orders() {
   const [reloadKey, setReloadKey] = useState(0)
   const [open, setOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [pendingServiceIds, setPendingServiceIds] = useState<number[]>([])
   const [form] = Form.useForm<OrderFormValues>()
   const [modal, modalContext] = Modal.useModal()
   const [customers, setCustomers] = useState<OrderCustomer[]>([])
@@ -296,6 +297,8 @@ export default function Orders() {
   }
 
   const act = async (id: number, action: 'start-service' | 'complete-service') => {
+    if (pendingServiceIds.includes(id)) return
+    setPendingServiceIds((ids) => [...ids, id])
     try {
       const { data: updated } = await client.post<{ status: string }>(`/orders/${id}/${action}`)
       setData((current) => ({
@@ -306,7 +309,9 @@ export default function Orders() {
     } catch (error: unknown) {
       message.error(apiErrorMessage(error, '更新服务状态失败'))
     } finally {
-      reload()
+      setPendingServiceIds((ids) => ids.filter((pending) => pending !== id))
+      // Reconcile other changes and lost responses without blocking the whole table.
+      setReloadKey((key) => key + 1)
     }
   }
 
@@ -414,10 +419,10 @@ export default function Orders() {
         <Space wrap>
           <ActionBtn tone="view" onClick={() => openOrder(order.id)}>详情</ActionBtn>
           {NOT_STARTED_STATUSES.includes(order.status) && (
-            <ActionBtn tone="confirm" onClick={() => act(order.id, 'start-service')}>开始服务</ActionBtn>
+            <ActionBtn tone="confirm" disabled={pendingServiceIds.includes(order.id)} onClick={() => act(order.id, 'start-service')}>开始服务</ActionBtn>
           )}
           {order.status === 'IN_SERVICE' && (
-            <ActionBtn tone="confirm" onClick={() => act(order.id, 'complete-service')}>完成服务</ActionBtn>
+            <ActionBtn tone="confirm" disabled={pendingServiceIds.includes(order.id)} onClick={() => act(order.id, 'complete-service')}>完成服务</ActionBtn>
           )}
           {isAdmin && (
             <DeleteBtn

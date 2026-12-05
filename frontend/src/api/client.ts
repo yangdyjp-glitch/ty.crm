@@ -3,7 +3,7 @@ import axios, {
   type AxiosRequestConfig,
   type AxiosResponse,
 } from 'axios';
-import { impersonationKey, inPortal, portalLoginUrl } from '../portal';
+import { impersonationKey, inPortal, redirectIfPortalSessionExpired } from '../portal';
 
 // 生产环境用 VITE_API_BASE（指向后端公网地址 + /api）；开发用 vite 代理的 /api
 const baseURL = inPortal ? '/crm/api' : import.meta.env.VITE_API_BASE || '/api';
@@ -37,12 +37,9 @@ axiosClient.interceptors.request.use((config) => {
 
 axiosClient.interceptors.response.use(
   (r) => r,
-  (err) => {
+  async (err) => {
     if (inPortal && err.response?.status === 401) {
-      if (err.config?.url !== '/auth/me') {
-        window.sessionStorage.removeItem(impersonationKey);
-        window.location.replace(portalLoginUrl());
-      }
+      if (err.config?.url !== '/auth/me') await redirectIfPortalSessionExpired();
     } else if (err.response?.status === 401 && !window.location.pathname.includes('/login')) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
