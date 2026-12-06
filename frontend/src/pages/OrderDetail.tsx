@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useParams, useNavigate } from 'react-router-dom'
 import { Alert, Button, Card, Form, Input, InputNumber, Space, Spin, Table, Tag, message } from 'antd'
 import client from '../api/client'
+import { OrderProfile } from '../components/OrderProfile'
 import { apiErrorMessage } from '../api/errors'
 import {
   CURRENCY_LABEL,
@@ -281,6 +282,7 @@ export default function OrderDetail() {
         </Form>
       </Card>
 
+      <OrderProfile key={orderId} id={Number(orderId)} />
       <Card title="收款记录" size="small" style={{ marginBottom: 16 }}>
         <Table
           {...smallTableProps}

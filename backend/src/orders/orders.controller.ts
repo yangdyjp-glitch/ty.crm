@@ -11,14 +11,36 @@ import {
 } from '@nestjs/common';
 import { OrderStatus, UserRole } from '@prisma/client';
 import { OrdersService } from './orders.service';
-import { CreateOrderDto, UpdateOrderDto } from './dto/order.dto';
+import { CreateOrderDto, UpdateOrderDto, ProfileSyncDto, ProfileLinkDto } from './dto/order.dto';
+import { OrderProfileService } from './order-profile.service';
 import { Roles } from '../auth/roles.decorator';
 import { CurrentUser, AuthUser } from '../auth/current-user.decorator';
 
 @Controller('orders')
 @Roles(UserRole.SALES, UserRole.BUSINESS_SUPERVISOR, UserRole.ADMIN)
 export class OrdersController {
-  constructor(private orders: OrdersService) {}
+  constructor(private orders: OrdersService, private profiles: OrderProfileService) {}
+
+  @Get('customer/:id/profile')
+  @Roles(UserRole.MARKET, UserRole.SALES, UserRole.BUSINESS_SUPERVISOR, UserRole.DOWNSTREAM_SALES, UserRole.ADMIN)
+  customerProfile(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.profiles.customer(user, id);
+  }
+
+  @Get(':id/profile')
+  profile(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.profiles.get(user, id);
+  }
+
+  @Patch(':id/profile-sync')
+  profileSync(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() body: ProfileSyncDto) {
+    return this.profiles.setEnabled(user, id, body.enabled);
+  }
+
+  @Post(':id/profile-links')
+  linkProfile(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() body: ProfileLinkDto) {
+    return this.profiles.link(user, id, body.serviceId, body.otherOrderIds);
+  }
 
   @Get()
   list(

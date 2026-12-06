@@ -357,6 +357,7 @@ model Order {
   orderNo            String             @unique
   customerId         Int
   signedCustomerName String?
+  profileSyncEnabled Boolean            @default(false)
   productId          Int
   currency           Currency
   fundSettlementMode FundSettlementMode // 继承渠道、可覆盖
@@ -385,9 +386,20 @@ model Order {
   refunds    Refund[]
   commission Commission?
   salesMembers OrderSales[]
+  profileServices OrderProfileService[]
 
   @@index([customerId])
   @@index([status])
+}
+
+model OrderProfileService {
+  orderId   Int
+  serviceId String
+  frozen    Json?
+  linkedAt  DateTime @default(now())
+  order     Order @relation(fields: [orderId], references: [id])
+
+  @@id([orderId, serviceId])
 }
 
 model OrderSales {

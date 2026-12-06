@@ -130,6 +130,7 @@ export class OrdersService {
         data: {
           orderNo,
           signedCustomerName: signedName,
+          profileSyncEnabled: dto.profileSyncEnabled ?? false,
           customerId: dto.customerId,
           productId: dto.productId,
           currency: dto.currency,

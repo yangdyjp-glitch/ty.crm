@@ -22,6 +22,7 @@ import { UploadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import axios from 'axios'
 import client, { downloadFile } from '../api/client'
+import { CustomerProfile } from '../components/OrderProfile'
 import type { CustomerOverviewRequests } from '../api/customerOverview'
 import { apiErrorMessage } from '../api/errors'
 import { useAuth } from '../auth/AuthContext'
@@ -532,6 +533,7 @@ export default function CustomerDetail() {
               />
             ),
           },
+          { key: 'profile', label: '服务反馈', children: searchParams.get('tab') === 'profile' && <CustomerProfile id={customerId} /> },
           {
             key: 'changes',
             label: '修改记录',

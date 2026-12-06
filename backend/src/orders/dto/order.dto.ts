@@ -1,5 +1,8 @@
 import {
   IsDateString,
+  IsBoolean,
+  IsArray,
+  ArrayUnique,
   IsEnum,
   IsInt,
   IsNumber,
@@ -10,6 +13,7 @@ import {
 import { Currency, FundSettlementMode } from '@prisma/client';
 
 export class CreateOrderDto {
+  @IsOptional() @IsBoolean() profileSyncEnabled?: boolean;
   @IsInt() customerId: number;
   @IsOptional() @IsString() signedCustomerName?: string;
   @IsOptional() @IsString() expectedRealName?: string;
@@ -29,6 +33,14 @@ export class CreateOrderDto {
   @IsOptional() @IsNumber() @Min(0) tailPaymentAmount?: number;
   @IsOptional() @IsString() firstPaymentMethod?: string;
   @IsOptional() @IsDateString() firstPaymentPaidAt?: string;
+}
+
+export class ProfileSyncDto {
+  @IsBoolean() enabled: boolean;
+}
+export class ProfileLinkDto {
+  @IsString() serviceId: string;
+  @IsOptional() @IsArray() @ArrayUnique() @IsInt({ each: true }) otherOrderIds?: number[];
 }
 
 export class UpdateOrderDto {

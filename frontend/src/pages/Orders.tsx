@@ -77,6 +77,7 @@ interface ProductOption extends NamedReference {
 }
 
 interface OrderFormValues {
+  profileSyncEnabled?: boolean
   customerId: number
   signedCustomerName: string
   productId: number
@@ -481,7 +482,7 @@ export default function Orders() {
         ]}
       />
       <Modal title="签约（首款必填 / 尾款选填）" open={open} onCancel={() => setOpen(false)} onOk={submit} confirmLoading={submitting} okText={submitting ? '处理中…' : '确定'} maskClosable={false} cancelButtonProps={{ disabled: submitting }} destroyOnClose>
-        <Form form={form} layout="vertical" initialValues={{ currency: 'JPY' }}>
+        <Form form={form} layout="vertical" initialValues={{ currency: 'JPY', profileSyncEnabled: false }}>
           <Form.Item name="customerId" label="客户" rules={[{ required: true }]}>
             <Select
               showSearch
@@ -558,6 +559,9 @@ export default function Orders() {
             <Input.TextArea rows={2} placeholder="如：分期收款、尾款待定、优惠后差额等" />
           </Form.Item>
           <Form.Item name="contractNo" label="合同编号"><Input /></Form.Item>
+          <Form.Item name="profileSyncEnabled" valuePropName="checked">
+            <Checkbox>将这张订单同步到 S Profile</Checkbox>
+          </Form.Item>
         </Form>
       </Modal>
     </div>

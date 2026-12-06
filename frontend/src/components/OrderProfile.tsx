@@ -1,0 +1,96 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Alert, Button, Card, Empty, Select, Space, Spin, Switch, Tag, message } from 'antd'
+import client from '../api/client'
+import { apiErrorMessage } from '../api/errors'
+import { inPortal } from '../portal'
+
+type Note = { id: string; date?: string; teacher?: string; body: string; minutes?: number }
+type Service = { serviceId: string; studentName: string; serviceType: string; project: string; phase: string; latest?: Note; lessons: Note[] }
+type Group = { orderNo: string; product: string; enabled: boolean; services: Service[] }
+type Candidate = { serviceId: string; studentName: string; project: string; phase: string; firstMonth?: string; channel?: string }
+type Detail = Group & { candidates: Candidate[]; signedName: string; signing?: {channel:string;signedDay:string}; relatedOrders: {id:number;orderNo:string;product:string}[] }
+function useFeedback<T>(url: string) {
+  const [data,setData] = useState<T>(), [error,setError] = useState('')
+  const requests = useRef({ sequence: 0 })
+  const refresh = useCallback(async () => {
+    const state = requests.current, n = ++state.sequence
+    try {
+      const r = await client.get<T>(url,{ noCache:true })
+      if (state.sequence === n) { setData(r.data); setError('') }
+    } catch(e) {
+      if (state.sequence === n) setError(apiErrorMessage(e,'读取服务反馈失败'))
+    }
+  }, [url])
+  useEffect(() => {
+    const state = requests.current
+    const initial = window.setTimeout(refresh, 0)
+    const visible = () => { if (document.visibilityState === 'visible') void refresh() }
+    const timer = window.setInterval(visible, 30000)
+    window.addEventListener('focus',visible)
+    return () => { state.sequence++; clearTimeout(initial); clearInterval(timer); window.removeEventListener('focus',visible) }
+  }, [refresh])
+  return {data,error,refresh}
+}
+
+function ServiceFeedback({ group }: { group: Group }) {
+  return <>{group.services.map(s => {
+    const teaching = s.serviceType === 'teaching'
+    const notes = teaching ? s.lessons : s.latest ? [s.latest] : []
+    return <section key={s.serviceId} style={{ marginTop: 12, borderTop: '1px solid #eee', paddingTop: 12 }}>
+      <Space wrap><strong>{s.studentName}</strong><span>服务项目 · {s.project || '申请服务'}</span><Tag>教务 · {s.phase}</Tag>
+        {!group.enabled && <Tag>关闭时留存</Tag>}</Space>
+      <div style={{marginTop: 8}}>{teaching ? '授课总结' : '最新跟进'}</div>
+      {notes.length ? notes.map(n => <div key={n.id} style={{marginBlock: 8}}>
+        <small>{[n.date,n.teacher,n.minutes ? n.minutes+' 分钟' : ''].filter(Boolean).join(' · ')}</small>
+        <div style={{whiteSpace: 'pre-wrap'}}>{n.body}</div></div>) : <span style={{color:'#667085'}}>暂无{teaching ? '授课总结' : '跟进记录'}</span>}
+    </section>
+  })}</>
+}
+export function OrderProfile({ id }: { id: number }) {
+  const path = '/orders/' + id
+  const {data,error,refresh} = useFeedback<Detail>(path+'/profile')
+  const [busy,setBusy] = useState(false), [selected,setSelected] = useState<string>()
+  const [otherOrderIds,setOthers] = useState<number[]>([])
+  const lock = useRef(false)
+  const mutate = async (action: () => Promise<unknown>) => {
+    if (lock.current) return
+    lock.current = true; setBusy(true)
+    try { await action(); setSelected(undefined); setOthers([]); await refresh() }
+    catch(e) { message.error(apiErrorMessage(e,'保存失败')) }
+    finally { lock.current = false; setBusy(false) }
+  }
+  const candidates = data?.candidates.filter(c=>!data.services.some(s=>s.serviceId===c.serviceId)) || []
+  const base = inPortal ? '/s-profile/' : 'https://s-profile-production.up.railway.app/'
+  return <Card title="S Profile 服务反馈" style={{marginBottom:16}}>
+    {error && <Alert type="error" message={error} action={<Button size="small" onClick={refresh}>重试</Button>} />}
+    {!data && !error && <Spin />}
+    {data && <><Space wrap><label htmlFor="profile-sync-switch">同步到 S Profile</label>
+      <Switch id="profile-sync-switch" checked={data.enabled} loading={busy} onChange={enabled =>
+        void mutate(()=>client.patch(path+'/profile-sync',{enabled}))} />
+      <Tag color={data.enabled ? data.services.length ? 'green' : 'gold' : undefined}>
+        {data.enabled ? data.services.length ? '已关联' : '已开启 · 待关联' : '未开启'}</Tag><span>签约产品 · {data.product}</span></Space>
+      {data.enabled && <div style={{marginTop:12}}>
+        {data.signing && <div style={{marginBottom: 8}}><Space size="large" wrap>
+          <span>签约姓名 · {data.signedName}</span><span>签约渠道 · {data.signing.channel || '待补'}</span>
+          <span>签约日期 · {data.signing.signedDay}</span></Space></div>}
+        <Space wrap>
+        {!!candidates.length && <><Select aria-label="选择同名学生的服务" placeholder="选择对应的 S Profile 服务" value={selected}
+          style={{minWidth:310}} onChange={setSelected} options={candidates.map(c=>({value:c.serviceId,
+          label:[c.studentName,c.project,c.phase,c.channel,c.firstMonth,c.serviceId.slice(-6)].filter(Boolean).join(' · ')}))} />
+          {!!data.relatedOrders.length && <Select mode="multiple" aria-label="同一服务适用的其他订单" placeholder="可选 · 同时关联其他组合订单"
+            style={{minWidth:260}} value={otherOrderIds} onChange={setOthers} options={data.relatedOrders.map(o=>({value:o.id,label:o.orderNo+' · '+o.product}))} />}
+          <Button disabled={!selected || busy} onClick={()=>void mutate(()=>client.post(path+'/profile-links',{serviceId:selected,otherOrderIds}))}>确认关联</Button></>}
+        <a href={base+'#crm-orders/'+encodeURIComponent(data.orderNo)} target="_blank" rel="noreferrer">
+          {data.services.length ? '在 S Profile 查看' : '在 S Profile 处理此单'}</a>
+      </Space></div>}
+      <ServiceFeedback group={data} /></>}
+  </Card>
+}
+export function CustomerProfile({ id }: { id: string }) {
+  const {data,error,refresh} = useFeedback<Group[]>('/orders/customer/'+encodeURIComponent(id)+'/profile')
+  return <>{error && <Alert type="error" message={error} action={<Button onClick={refresh}>重试</Button>} />}
+    {!data && !error && <Spin />}
+    {data?.length === 0 && <Empty description="暂无订单服务反馈" />}
+    {data?.map(g=><Card key={g.orderNo} size="small" title={g.orderNo+' · '+g.product} style={{marginBottom:12}}>
+      {!g.services.length && <Tag>待关联</Tag>}<ServiceFeedback group={g} /></Card>)}</>
+}
