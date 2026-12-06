@@ -5,8 +5,6 @@ import {
   Button,
   Card,
   Descriptions,
-  Form,
-  Input,
   Modal,
   Select,
   Space,
@@ -29,7 +27,6 @@ import { useAuth } from '../auth/AuthContext'
 import {
   CUSTOMER_STATUS_LABEL,
   CUSTOMER_STATUS_STYLE,
-  FOLLOW_METHOD_LABEL,
   INTENTION_LABEL,
   ORDER_STATUS_LABEL,
   SALES_STAGE_LABEL,
@@ -45,17 +42,6 @@ type MoneyValue = string | number
 
 interface NamedReference {
   name: string
-}
-
-interface FollowUp {
-  id: number
-  operatorName: string
-  followedAt: string | null
-  importedAuthorName?: string | null
-  method: string
-  content: string
-  result: string | null
-  nextFollowUpAt: string | null
 }
 
 interface CustomerOrder {
@@ -147,16 +133,8 @@ export interface CustomerDetails {
   commissionRateSnapshot: MoneyValue | null
   nextFollowUpAt: string | null
   remark: string | null
-  followUps: FollowUp[]
   orders: CustomerOrder[]
   referrals: Referral[]
-}
-
-interface FollowFormValues {
-  method: string
-  content: string
-  result?: string
-  nextFollowUpAt?: string
 }
 
 function CustomerChangeHistory({ id, initial }: { id: string; initial?: CustomerChange[] }) {
@@ -203,16 +181,15 @@ export default function CustomerDetail() {
   const { state } = useLocation()
   const ticket: unknown = state?.customerOverviewTicket
   const [searchParams, setSearchParams] = useSearchParams()
+  const requestedTab = searchParams.get('tab')
+  const activeTab = !requestedTab || requestedTab === 'follow' ? 'orders' : requestedTab
   const { user } = useAuth()
   const [customers, setCustomers] = useState<Record<string, CustomerDetails>>({})
   const [loadErrors, setLoadErrors] = useState<Record<string, string>>({})
   const [attachmentErrors, setAttachmentErrors] = useState<Record<string, string>>({})
   const [reloadKey, setReloadKey] = useState(0)
-  const [followOpen, setFollowOpen] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [aiSummaries, setAiSummaries] = useState<Record<string, string>>({})
   const [attachmentsByCustomer, setAttachmentsByCustomer] = useState<Record<string, Attachment[]>>({})
-  const [form] = Form.useForm<FollowFormValues>()
   const customerRequests = useRef(new Map<string, number>())
   const attachmentRequests = useRef(new Map<string, number>())
   const summaryRequests = useRef(new Map<string, number>())
@@ -331,24 +308,6 @@ export default function CustomerDetail() {
     )
   }
 
-  const addFollow = async () => {
-    const v = await form.validateFields()
-    setSaving(true)
-    try {
-      await client.post(`/customers/${customerId}/follow-ups`, {
-        ...v, expectedUpdatedAt: c.updatedAt,
-        nextFollowUpAt: v.nextFollowUpAt ? dayjs(v.nextFollowUpAt).toISOString() : undefined,
-      })
-      if (!mountedRef.current) return
-      message.success('已记录跟进')
-      setFollowOpen(false)
-      form.resetFields()
-      await loadCustomer()
-    } catch (error) {
-      message.error(apiErrorMessage(error, '记录失败'))
-      if (axios.isAxiosError(error) && error.response?.status === 409) await loadCustomer()
-    } finally { setSaving(false) }
-  }
   const setStage = async (salesStage: string) => {
     try {
       await client.post(`/customers/${customerId}/sales-stage`, { salesStage, expectedUpdatedAt: c.updatedAt })
@@ -462,41 +421,14 @@ export default function CustomerDetail() {
 
       <Tabs
         key={customerId}
-        activeKey={searchParams.get('tab') || 'follow'}
+        activeKey={activeTab}
         onChange={(tab) => {
           const next = new URLSearchParams(searchParams)
-          if (tab === 'follow') next.delete('tab')
+          if (tab === 'orders') next.delete('tab')
           else next.set('tab', tab)
           setSearchParams(next, { replace: true, state })
         }}
         items={[
-          {
-            key: 'follow',
-            label: `跟进记录 (${c.followUps?.length || 0})`,
-            children: (
-              <>
-                {hasSalesAccess && (
-                  <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setFollowOpen(true)}>
-                    新增跟进
-                  </Button>
-                )}
-                <Table
-                  {...smallTableProps}
-                  rowKey="id"
-                  dataSource={c.followUps || []}
-                  pagination={false}
-                  columns={[
-                    { title: '时间', dataIndex: 'followedAt', width: COL.datetime, render: (t, r) => t ? (r.importedAuthorName ? fmtDate(t) : dayjs(t).format('MM-DD HH:mm')) : '日期未填写' },
-                    { title: '操作人', dataIndex: 'operatorName', width: COL.person },
-                    { title: '方式', dataIndex: 'method', width: COL.type, render: (m) => FOLLOW_METHOD_LABEL[m] },
-                    { title: '内容', dataIndex: 'content', width: COL.note },
-                    { title: '结果', dataIndex: 'result', width: COL.text },
-                    { title: '下次', dataIndex: 'nextFollowUpAt', width: COL.date, render: (t) => (t ? dayjs(t).format('MM-DD') : '—') },
-                  ]}
-                />
-              </>
-            ),
-          },
           {
             key: 'orders',
             label: `订单 (${c.orders?.length || 0})`,
@@ -533,7 +465,7 @@ export default function CustomerDetail() {
               />
             ),
           },
-          { key: 'profile', label: '服务反馈', children: searchParams.get('tab') === 'profile' && <CustomerProfile id={customerId} /> },
+          { key: 'profile', label: '服务反馈', children: activeTab === 'profile' && <CustomerProfile id={customerId} /> },
           {
             key: 'changes',
             label: '修改记录',
@@ -610,21 +542,6 @@ export default function CustomerDetail() {
           },
         ]}
       />
-
-      <Modal title="新增跟进" open={followOpen} onCancel={() => setFollowOpen(false)} onOk={addFollow} confirmLoading={saving} destroyOnClose>
-        <Form form={form} layout="vertical">
-          <Form.Item name="method" label="方式" rules={[{ required: true }]}>
-            <Select options={Object.entries(FOLLOW_METHOD_LABEL).map(([k, v]) => ({ value: k, label: v }))} />
-          </Form.Item>
-          <Form.Item name="content" label="跟进内容" rules={[{ required: true }]}>
-            <Input.TextArea rows={3} />
-          </Form.Item>
-          <Form.Item name="result" label="本次结果"><Input /></Form.Item>
-          <Form.Item name="nextFollowUpAt" label="下次跟进时间">
-            <Input type="datetime-local" />
-          </Form.Item>
-        </Form>
-      </Modal>
 
       <Modal
         title="AI 跟进摘要"
