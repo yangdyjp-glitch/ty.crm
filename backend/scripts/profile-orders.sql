@@ -14,6 +14,12 @@ BEGIN
  LEFT JOIN crm."Commission" cm ON cm."orderId"=o.id AND cm."deletedAt" IS NULL
  WHERE o."profileSyncEnabled" AND o."deletedAt" IS NULL;
 
+ CREATE OR REPLACE FUNCTION crm.profile_account_active(p_id integer) RETURNS boolean
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $account$
+ SELECT EXISTS (SELECT 1 FROM crm."User" WHERE id=p_id AND status='active' AND "deletedAt" IS NULL)
+ $account$;
+ REVOKE ALL ON FUNCTION crm.profile_account_active(integer) FROM PUBLIC;
+
  CREATE OR REPLACE FUNCTION crm.profile_name(value text) RETURNS text
  LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $name$
  SELECT lower(regexp_replace(regexp_replace(translate(value,'（）','()'),'\([^()]*\)\s*$',''),'[[:space:]　]+','','g'))
@@ -46,6 +52,7 @@ BEGIN
  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='tyai_sprofile') THEN
    GRANT USAGE ON SCHEMA crm TO tyai_sprofile;
    GRANT SELECT ON crm.profile_sync_orders TO tyai_sprofile;
+   GRANT EXECUTE ON FUNCTION crm.profile_account_active(integer) TO tyai_sprofile;
    GRANT EXECUTE ON FUNCTION crm.attach_profile_service(text,text,boolean,text) TO tyai_sprofile;
  END IF;
 END $install$;
