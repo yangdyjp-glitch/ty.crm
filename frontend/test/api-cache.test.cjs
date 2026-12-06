@@ -91,6 +91,33 @@ test('standalone CRM keeps its existing API and login token', async () => {
   assert.equal(calls[0].headers.get('Authorization'), 'Bearer legacy-browser-token');
 });
 
+test('S Profile order navigation checks both current module grants and the bound active site account', async () => {
+  const crm = { app: 'crm', local_id: '17', enabled: true };
+  const profile = { app: 's-profile', local_id: 'staff-a', enabled: true };
+  for (const [grants, siteAccount, expected, siteChecks] of [
+    [[crm, profile], 'staff-a', true, 1],
+    [[crm], 'staff-a', false, 0],
+    [[profile], 'staff-a', false, 0],
+    [[crm, { ...profile, enabled: false }], 'staff-a', false, 0],
+    [[{ ...crm, local_id: '18' }, profile], 'staff-a', false, 0],
+    [[crm, profile], null, false, 1],
+    [[crm, profile], 'another-account', false, 1],
+  ]) {
+    let siteReads = 0;
+    const { portal } = api('/crm/orders/5', async (url, options) => {
+      assert.equal(options.cache, 'no-store');
+      assert.equal(options.credentials, 'same-origin');
+      if (url === '/api/session') return Response.json({ user: { id: 'person', admin: true }, grants });
+      assert.equal(url, '/s-profile/api/access');
+      siteReads++;
+      return siteAccount ? Response.json({ user: { id: siteAccount } }) : new Response(null, { status: 403 });
+    });
+    assert.equal(await portal.canOpenSProfile(17), expected);
+    assert.equal(siteReads, siteChecks);
+  }
+  assert.equal(await api('/orders/5').portal.canOpenSProfile(17), false);
+});
+
 test('module rejection keeps the current page and identity when the portal session is active or unavailable', async () => {
   for (const checkSession of [
     async () => ({ ok: true, json: async () => ({ user: { id: 'staff' } }) }),

@@ -8,6 +8,27 @@ export function portalLoginUrl() {
   return '/?' + new URLSearchParams({ next: pathname + search + hash })
 }
 
+type PortalGrant = { app: string; local_id: string; enabled: boolean }
+
+export async function canOpenSProfile(crmUserId: number): Promise<boolean> {
+  if (!inPortal) return false
+  const options: RequestInit = {
+    credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(8000),
+  }
+  const session = await window.fetch('/api/session', options)
+  if (!session.ok) return false
+  const { user, grants } = await session.json() as { user?: { id: string }; grants?: PortalGrant[] }
+  if (!user?.id || !Array.isArray(grants)) return false
+  const crm = grants.find(g => g.app === 'crm' && g.enabled === true)
+  const profile = grants.find(g => g.app === 's-profile' && g.enabled === true)
+  if (crm?.local_id !== String(crmUserId) || !profile?.local_id) return false
+
+  // A portal grant can still point to a disabled site account. Check the destination itself.
+  const access = await window.fetch('/s-profile/api/access', options)
+  return access.ok && (await access.json()).user?.id === profile.local_id
+}
+
 let checkingSession: Promise<boolean> | undefined
 let redirectingToLogin = false
 

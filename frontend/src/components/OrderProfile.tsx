@@ -2,25 +2,26 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Card, Empty, Select, Space, Spin, Switch, Tag, message } from 'antd'
 import client from '../api/client'
 import { apiErrorMessage } from '../api/errors'
-import { inPortal } from '../portal'
+import { useAuth } from '../auth/AuthContext'
+import { canOpenSProfile, inPortal } from '../portal'
 
 type Note = { id: string; date?: string; teacher?: string; body: string; minutes?: number }
-type Service = { serviceId: string; studentName: string; serviceType: string; project: string; phase: string; latest?: Note; lessons: Note[] }
+type Service = { serviceId: string; studentName: string; serviceType: string; project: string; phase: string; latest?: Note | null; recentFollowUps?: Note[]; lessons: Note[] }
 type Group = { orderNo: string; product: string; enabled: boolean; services: Service[] }
 type Candidate = { serviceId: string; studentName: string; project: string; phase: string; firstMonth?: string; channel?: string }
 type Detail = Group & { candidates: Candidate[]; signedName: string; signing?: {channel:string;signedDay:string}; relatedOrders: {id:number;orderNo:string;product:string}[] }
-function useFeedback<T>(url: string) {
+function useRefreshingData<T>(load: () => Promise<T>) {
   const [data,setData] = useState<T>(), [error,setError] = useState('')
   const requests = useRef({ sequence: 0 })
   const refresh = useCallback(async () => {
     const state = requests.current, n = ++state.sequence
     try {
-      const r = await client.get<T>(url,{ noCache:true })
-      if (state.sequence === n) { setData(r.data); setError('') }
+      const value = await load()
+      if (state.sequence === n) { setData(value); setError('') }
     } catch(e) {
       if (state.sequence === n) setError(apiErrorMessage(e,'读取服务反馈失败'))
     }
-  }, [url])
+  }, [load])
   useEffect(() => {
     const state = requests.current
     const initial = window.setTimeout(refresh, 0)
@@ -32,14 +33,29 @@ function useFeedback<T>(url: string) {
   return {data,error,refresh}
 }
 
+function useFeedback<T>(url: string) {
+  const load = useCallback(async () => (await client.get<T>(url, { noCache: true })).data, [url])
+  return useRefreshingData(load)
+}
+
+function ProfileOrderLink({ crmUserId, orderNo, linked }: { crmUserId: number; orderNo: string; linked: boolean }) {
+  const checkAccess = useCallback(() => canOpenSProfile(crmUserId), [crmUserId])
+  const { data: allowed, error } = useRefreshingData(checkAccess)
+  if (!allowed || error) return null
+  return <a href={'/s-profile/#crm-orders/' + encodeURIComponent(orderNo)} target="_blank" rel="noreferrer">
+    {linked ? '在 S Profile 查看' : '在 S Profile 处理此单'}
+  </a>
+}
+
 function ServiceFeedback({ group }: { group: Group }) {
   return <>{group.services.map(s => {
     const teaching = s.serviceType === 'teaching'
-    const notes = teaching ? s.lessons : s.latest ? [s.latest] : []
+    // Snapshots saved before five-note history was available contain only latest.
+    const notes = teaching ? s.lessons : s.recentFollowUps ?? (s.latest ? [s.latest] : [])
     return <section key={s.serviceId} style={{ marginTop: 12, borderTop: '1px solid #eee', paddingTop: 12 }}>
       <Space wrap><strong>{s.studentName}</strong><span>服务项目 · {s.project || '申请服务'}</span><Tag>教务 · {s.phase}</Tag>
         {!group.enabled && <Tag>关闭时留存</Tag>}</Space>
-      <div style={{marginTop: 8}}>{teaching ? '授课总结' : '最新跟进'}</div>
+      <div style={{marginTop: 8}}>{teaching ? '授课总结' : '最近 5 条跟进'}</div>
       {notes.length ? notes.map(n => <div key={n.id} style={{marginBlock: 8}}>
         <small>{[n.date,n.teacher,n.minutes ? n.minutes+' 分钟' : ''].filter(Boolean).join(' · ')}</small>
         <div style={{whiteSpace: 'pre-wrap'}}>{n.body}</div></div>) : <span style={{color:'#667085'}}>暂无{teaching ? '授课总结' : '跟进记录'}</span>}
@@ -47,6 +63,7 @@ function ServiceFeedback({ group }: { group: Group }) {
   })}</>
 }
 export function OrderProfile({ id }: { id: number }) {
+  const { user } = useAuth()
   const path = '/orders/' + id
   const {data,error,refresh} = useFeedback<Detail>(path+'/profile')
   const [busy,setBusy] = useState(false), [selected,setSelected] = useState<string>()
@@ -60,7 +77,6 @@ export function OrderProfile({ id }: { id: number }) {
     finally { lock.current = false; setBusy(false) }
   }
   const candidates = data?.candidates.filter(c=>!data.services.some(s=>s.serviceId===c.serviceId)) || []
-  const base = inPortal ? '/s-profile/' : 'https://s-profile-production.up.railway.app/'
   return <Card title="S Profile 服务反馈" style={{marginBottom:16}}>
     {error && <Alert type="error" message={error} action={<Button size="small" onClick={refresh}>重试</Button>} />}
     {!data && !error && <Spin />}
@@ -80,8 +96,8 @@ export function OrderProfile({ id }: { id: number }) {
           {!!data.relatedOrders.length && <Select mode="multiple" aria-label="同一服务适用的其他订单" placeholder="可选 · 同时关联其他组合订单"
             style={{minWidth:260}} value={otherOrderIds} onChange={setOthers} options={data.relatedOrders.map(o=>({value:o.id,label:o.orderNo+' · '+o.product}))} />}
           <Button disabled={!selected || busy} onClick={()=>void mutate(()=>client.post(path+'/profile-links',{serviceId:selected,otherOrderIds}))}>确认关联</Button></>}
-        <a href={base+'#crm-orders/'+encodeURIComponent(data.orderNo)} target="_blank" rel="noreferrer">
-          {data.services.length ? '在 S Profile 查看' : '在 S Profile 处理此单'}</a>
+        {!error && inPortal && user && !user.impersonator && <ProfileOrderLink key={user.id} crmUserId={user.id}
+          orderNo={data.orderNo} linked={data.services.length > 0} />}
       </Space></div>}
       <ServiceFeedback group={data} /></>}
   </Card>
