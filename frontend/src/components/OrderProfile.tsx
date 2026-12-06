@@ -56,9 +56,15 @@ function ServiceFeedback({ group }: { group: Group }) {
       <Space wrap><strong>{s.studentName}</strong><span>服务项目 · {s.project || '申请服务'}</span><Tag>教务 · {s.phase}</Tag>
         {!group.enabled && <Tag>关闭时留存</Tag>}</Space>
       <div style={{marginTop: 8}}>{teaching ? '授课总结' : '最近 5 条跟进'}</div>
-      {notes.length ? notes.map(n => <div key={n.id} style={{marginBlock: 8}}>
-        <small>{[n.date,n.teacher,n.minutes ? n.minutes+' 分钟' : ''].filter(Boolean).join(' · ')}</small>
-        <div style={{whiteSpace: 'pre-wrap'}}>{n.body}</div></div>) : <span style={{color:'#667085'}}>暂无{teaching ? '授课总结' : '跟进记录'}</span>}
+      {notes.length ? notes.map(n => {
+        // Older order snapshots can contain an imported column heading in the date field.
+        const date = teaching ? n.date : n.date?.match(/^\d{4}-\d{2}(?:-\d{2})?$/)?.[0]
+        const meta = [date, n.teacher, n.minutes ? n.minutes + ' 分钟' : ''].filter(Boolean).join(' · ')
+        return <div key={n.id} style={{marginBlock: 8}}>
+          {meta && <small>{meta}</small>}
+          <div style={{whiteSpace: 'pre-wrap'}}>{n.body}</div>
+        </div>
+      }) : <span style={{color:'#667085'}}>暂无{teaching ? '授课总结' : '跟进记录'}</span>}
     </section>
   })}</>
 }
