@@ -5,7 +5,15 @@ import { apiErrorMessage } from '../api/errors'
 import { useAuth } from '../auth/AuthContext'
 import { canOpenSProfile, inPortal } from '../portal'
 
-type Note = { id: string; date?: string; teacher?: string; body: string; minutes?: number }
+type Note = {
+  id: string
+  body: string
+  date?: string
+  updatedAt?: string | null
+  updatedByImport?: boolean
+  teacher?: string
+  minutes?: number
+}
 type Service = { serviceId: string; studentName: string; serviceType: string; project: string; phase: string; latest?: Note | null; recentFollowUps?: Note[]; lessons: Note[] }
 type Group = { orderNo: string; product: string; enabled: boolean; services: Service[] }
 type Candidate = { serviceId: string; studentName: string; project: string; phase: string; firstMonth?: string; channel?: string }
@@ -47,6 +55,17 @@ function ProfileOrderLink({ crmUserId, orderNo, linked }: { crmUserId: number; o
   </a>
 }
 
+const feedbackTimeFormat = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
+
+function feedbackTime(value?: string | null) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null
+  const timestamp = Date.parse(value)
+  return Number.isFinite(timestamp) ? feedbackTimeFormat.format(timestamp) : null
+}
+
 function ServiceFeedback({ group }: { group: Group }) {
   return <>{group.services.map(s => {
     const teaching = s.serviceType === 'teaching'
@@ -59,9 +78,20 @@ function ServiceFeedback({ group }: { group: Group }) {
       {notes.length ? notes.map(n => {
         // Older order snapshots can contain an imported column heading in the date field.
         const date = teaching ? n.date : n.date?.match(/^\d{4}-\d{2}(?:-\d{2})?$/)?.[0]
-        const meta = [date, n.teacher, n.minutes ? n.minutes + ' 分钟' : ''].filter(Boolean).join(' · ')
+        const updated = feedbackTime(n.updatedAt)
+        const meta = [
+          date && (teaching ? '授课日期 ' : '跟进日期 ') + date,
+          n.teacher,
+          n.minutes ? n.minutes + ' 分钟' : '',
+        ].filter(Boolean).join(' · ')
         return <div key={n.id} style={{marginBlock: 8}}>
-          {meta && <small>{meta}</small>}
+          <small style={{ color: '#475569' }}>
+            {updated ? <>
+              更新时间 <time dateTime={n.updatedAt ?? undefined} title="日本时间">{updated}</time>
+              {n.updatedByImport && '（首次导入）'}
+            </> : '更新时间未记录'}
+            {meta && ' · ' + meta}
+          </small>
           <div style={{whiteSpace: 'pre-wrap'}}>{n.body}</div>
         </div>
       }) : <span style={{color:'#667085'}}>暂无{teaching ? '授课总结' : '跟进记录'}</span>}
