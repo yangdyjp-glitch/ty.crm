@@ -5,8 +5,6 @@ import {
   Button,
   Card,
   Descriptions,
-  Modal,
-  Select,
   Space,
   Table,
   Tabs,
@@ -188,15 +186,12 @@ export default function CustomerDetail() {
   const [loadErrors, setLoadErrors] = useState<Record<string, string>>({})
   const [attachmentErrors, setAttachmentErrors] = useState<Record<string, string>>({})
   const [reloadKey, setReloadKey] = useState(0)
-  const [aiSummaries, setAiSummaries] = useState<Record<string, string>>({})
   const [attachmentsByCustomer, setAttachmentsByCustomer] = useState<Record<string, Attachment[]>>({})
   const customerRequests = useRef(new Map<string, number>())
   const attachmentRequests = useRef(new Map<string, number>())
-  const summaryRequests = useRef(new Map<string, number>())
   const mountedRef = useRef(true)
   const c = customers[customerId] ?? null
   const attachments = attachmentsByCustomer[customerId] ?? []
-  const aiSummary = aiSummaries[customerId] ?? null
   const loadError = loadErrors[customerId]
   const attachmentError = attachmentErrors[customerId]
   const hasSalesAccess = user?.role === 'SALES' || user?.role === 'BUSINESS_SUPERVISOR' || user?.role === 'ADMIN'
@@ -308,27 +303,6 @@ export default function CustomerDetail() {
     )
   }
 
-  const setStage = async (salesStage: string) => {
-    try {
-      await client.post(`/customers/${customerId}/sales-stage`, { salesStage, expectedUpdatedAt: c.updatedAt })
-      if (!mountedRef.current) return
-      message.success('已更新销售阶段')
-      await loadCustomer()
-    } catch (error) {
-      message.error(apiErrorMessage(error, '更新失败'))
-      if (axios.isAxiosError(error) && error.response?.status === 409) await loadCustomer()
-    }
-  }
-  const doAi = async () => {
-    const requestId = (summaryRequests.current.get(customerId) ?? 0) + 1
-    summaryRequests.current.set(customerId, requestId)
-    const { data } = await client.get<{ summary: string }>(`/customers/${customerId}/ai-summary`, {
-      noCache: true,
-    })
-    if (mountedRef.current && requestId === summaryRequests.current.get(customerId)) {
-      setAiSummaries((current) => ({ ...current, [customerId]: data.summary }))
-    }
-  }
   const delOrder = async (oid: number) => {
     try {
       await client.delete(`/orders/${oid}`)
@@ -360,21 +334,6 @@ export default function CustomerDetail() {
             {c.salesStage && <Tag color="geekblue">{SALES_STAGE_LABEL[c.salesStage]}</Tag>}
             {c.hasProblem && <Tag color="red">有问题</Tag>}
           </Space>
-        }
-        extra={
-          hasSalesAccess && (
-            <Space>
-              <Select
-                size="small"
-                placeholder="销售阶段"
-                style={{ width: 120 }}
-                value={c.salesStage || undefined}
-                onChange={setStage}
-                options={Object.entries(SALES_STAGE_LABEL).map(([k, v]) => ({ value: k, label: v }))}
-              />
-              <Button size="small" onClick={doAi}>AI 摘要</Button>
-            </Space>
-          )
         }
         style={{ marginBottom: 16 }}
       >
@@ -542,22 +501,6 @@ export default function CustomerDetail() {
           },
         ]}
       />
-
-      <Modal
-        title="AI 跟进摘要"
-        open={!!aiSummary}
-        onCancel={() => {
-          summaryRequests.current.set(customerId, (summaryRequests.current.get(customerId) ?? 0) + 1)
-          setAiSummaries((current) => {
-            const next = { ...current }
-            delete next[customerId]
-            return next
-          })
-        }}
-        footer={null}
-      >
-        <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', margin: 0 }}>{aiSummary}</pre>
-      </Modal>
     </div>
   )
 }
