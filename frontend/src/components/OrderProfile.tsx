@@ -92,7 +92,7 @@ export function OrderProfile({ id }: { id: number }) {
         <Space wrap>
         {!!candidates.length && <><Select aria-label="选择同名学生的服务" placeholder="选择对应的 S Profile 服务" value={selected}
           style={{minWidth:310}} onChange={setSelected} options={candidates.map(c=>({value:c.serviceId,
-          label:[c.studentName,c.project,c.phase,c.channel,c.firstMonth,c.serviceId.slice(-6)].filter(Boolean).join(' · ')}))} />
+          label:[c.studentName,c.project,c.phase,c.channel,c.firstMonth].filter(Boolean).join(' · ')}))} />
           {!!data.relatedOrders.length && <Select mode="multiple" aria-label="同一服务适用的其他订单" placeholder="可选 · 同时关联其他组合订单"
             style={{minWidth:260}} value={otherOrderIds} onChange={setOthers} options={data.relatedOrders.map(o=>({value:o.id,label:o.orderNo+' · '+o.product}))} />}
           <Button disabled={!selected || busy} onClick={()=>void mutate(()=>client.post(path+'/profile-links',{serviceId:selected,otherOrderIds}))}>确认关联</Button></>}
