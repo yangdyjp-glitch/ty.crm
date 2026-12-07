@@ -74,9 +74,12 @@ export default function AppLayout() {
   return (
     <Layout style={{ height: '100%' }}>
       <Layout.Sider width={224} style={{ background: 'linear-gradient(180deg, #14532d 0%, #2f7d4f 50%, #c2a02e 100%)', boxShadow: '4px 0 24px rgba(20, 83, 45, 0.22)', position: 'relative', zIndex: 2 }}>
-        <div style={{ padding: '20px 18px 16px' }}>
-          <div style={{ color: '#fff', fontWeight: 900, fontSize: 22, letterSpacing: 1 }}>矩阵 CRM</div>
-          <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11, letterSpacing: 3, marginTop: 2 }}>MATRIX CRM</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 18px 16px' }}>
+          <div>
+            <div style={{ color: '#fff', fontWeight: 900, fontSize: 22, letterSpacing: 1 }}>矩阵 CRM</div>
+            <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11, letterSpacing: 3, marginTop: 2 }}>MATRIX CRM</div>
+          </div>
+          <NotificationBell />
         </div>
         <Menu
           theme="dark"
@@ -102,9 +105,6 @@ export default function AppLayout() {
       </Layout.Sider>
       <Layout>
         <ImpersonationBanner />
-        <Layout.Header style={{ background: 'transparent', padding: '0 24px', display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
-          <NotificationBell />
-        </Layout.Header>
         <Layout.Content style={{ margin: 12, padding: 16, overflow: 'auto' }}>
           {showHeader ? (
             <>

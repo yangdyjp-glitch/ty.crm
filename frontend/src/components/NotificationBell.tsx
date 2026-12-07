@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Badge, Dropdown, Empty, List, message } from 'antd'
+import { Badge, Button, Dropdown, Empty, List, message } from 'antd'
 import { BellOutlined } from '@ant-design/icons'
 import client from '../api/client'
 import { apiErrorMessage } from '../api/errors'
@@ -114,10 +114,18 @@ export default function NotificationBell() {
   )
 
   return (
-    <Dropdown open={open} onOpenChange={onOpen} dropdownRender={() => panel} trigger={['click']}>
-      <Badge count={count} size="small" style={{ marginRight: 24 }}>
-        <BellOutlined style={{ fontSize: 18, cursor: 'pointer' }} />
-      </Badge>
+    <Dropdown open={open} onOpenChange={onOpen} popupRender={() => panel} trigger={['click']} placement="bottomLeft">
+      <Button
+        type="text"
+        title="通知"
+        aria-label={count ? `通知，${count} 条未读` : '通知'}
+        aria-expanded={open}
+        icon={
+          <Badge count={count} size="small">
+            <BellOutlined style={{ fontSize: 18, color: '#fff' }} />
+          </Badge>
+        }
+      />
     </Dropdown>
   )
 }
