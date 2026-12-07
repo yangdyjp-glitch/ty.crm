@@ -14,8 +14,11 @@ type Note = {
   teacher?: string
   minutes?: number
 }
-type Service = { serviceId: string; studentName: string; serviceType: string; project: string; phase: string; latest?: Note | null; recentFollowUps?: Note[]; lessons: Note[] }
-type Group = { orderNo: string; product: string; enabled: boolean; services: Service[] }
+type Service = { serviceId: string; studentName: string; serviceType: string; project: string; phase: string; latest?: Note | null; recentFollowUps?: Note[]; lessons?: Note[] }
+type TeachingBalance =
+  | { status: 'ready'; signedMinutes: number; openingMinutes: number; usedMinutes: number; remainingMinutes: number }
+  | { status: 'pending'; reason: string }
+type Group = { orderNo: string; product: string; enabled: boolean; services: Service[]; teachingBalance?: TeachingBalance }
 type Candidate = { serviceId: string; studentName: string; project: string; phase: string; firstMonth?: string; channel?: string }
 type Detail = Group & { candidates: Candidate[]; signedName: string; signing?: {channel:string;signedDay:string}; relatedOrders: {id:number;orderNo:string;product:string}[] }
 function useRefreshingData<T>(load: () => Promise<T>) {
@@ -66,13 +69,34 @@ function feedbackTime(value?: string | null) {
   return Number.isFinite(timestamp) ? feedbackTimeFormat.format(timestamp) : null
 }
 
+function courseHours(minutes: number) {
+  if (minutes % 15 === 0) return `${minutes / 60} 课时`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return hours ? `${hours} 课时 ${rest} 分钟` : `${rest} 分钟`
+}
+
+function CourseBalance({ balance }: { balance: TeachingBalance }) {
+  return <section aria-label="授课课时" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline',
+    gap: '4px 16px', marginTop: 12, padding: '8px 12px', background: '#f3f8f4' }}>
+    {balance.status === 'ready' ? <>
+      <strong style={{ color: '#166534' }}>剩余 {courseHours(balance.remainingMinutes)}</strong>
+      <span>签约 {courseHours(balance.signedMinutes)}</span>
+      <span>已用 {courseHours(balance.usedMinutes)}{balance.openingMinutes > 0 && <small>
+        （建档前 {courseHours(balance.openingMinutes)}，已登记课次 {courseHours(balance.usedMinutes - balance.openingMinutes)}）
+      </small>}</span>
+      <small>1 课时 = 60 分钟</small>
+    </> : <><strong>课时待核对</strong><span>{balance.reason}</span></>}
+  </section>
+}
+
 function ServiceFeedback({ group }: { group: Group }) {
-  return <>{group.services.map(s => {
+  return <>{group.teachingBalance && <CourseBalance balance={group.teachingBalance} />}{group.services.map(s => {
     const teaching = s.serviceType === 'teaching'
     // Snapshots saved before five-note history was available contain only latest.
-    const notes = teaching ? s.lessons : s.recentFollowUps ?? (s.latest ? [s.latest] : [])
+    const notes = teaching ? s.lessons ?? [] : s.recentFollowUps ?? (s.latest ? [s.latest] : [])
     return <section key={s.serviceId} style={{ marginTop: 12, borderTop: '1px solid #eee', paddingTop: 12 }}>
-      <Space wrap><strong>{s.studentName}</strong><span>服务项目 · {s.project || '申请服务'}</span><Tag>教务 · {s.phase}</Tag>
+      <Space wrap><strong>{s.studentName}</strong><span>服务项目 · {s.project || (teaching ? '授课服务' : '申请服务')}</span><Tag>教务 · {s.phase}</Tag>
         {!group.enabled && <Tag>关闭时留存</Tag>}</Space>
       <div style={{marginTop: 8}}>{teaching ? '授课总结' : '最近 5 条跟进'}</div>
       {notes.length ? notes.map(n => {
@@ -144,5 +168,5 @@ export function CustomerProfile({ id }: { id: string }) {
     {!data && !error && <Spin />}
     {data?.length === 0 && <Empty description="暂无订单服务反馈" />}
     {data?.map(g=><Card key={g.orderNo} size="small" title={g.orderNo+' · '+g.product} style={{marginBottom:12}}>
-      {!g.services.length && <Tag>待关联</Tag>}<ServiceFeedback group={g} /></Card>)}</>
+      {!g.services.length && <Tag>{g.enabled ? '待关联' : '未开启同步'}</Tag>}<ServiceFeedback group={g} /></Card>)}</>
 }

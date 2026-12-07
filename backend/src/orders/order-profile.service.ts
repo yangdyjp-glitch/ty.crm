@@ -3,15 +3,17 @@ import { Prisma } from '@prisma/client';
 import { AuthUser } from '../auth/current-user.decorator';
 import { customerScopeWhere } from '../common/scope';
 import { PrismaService } from '../prisma/prisma.service';
+import { isFeedbackObject, teachingBalance } from './teaching-balance';
 
 type Tx = Prisma.TransactionClient;
 const profileSelect = {
-  id: true, customerId: true, orderNo: true, profileSyncEnabled: true, signedCustomerName: true,
+  id: true, customerId: true, orderNo: true, profileSyncEnabled: true, signedCustomerName: true, quantity: true, unitPrice: true,
   customer: { select: { name: true, realName: true } },
   product: { select: { name: true, category: true } },
   profileServices: { orderBy: { linkedAt: 'asc' as const }, select: { serviceId: true, frozen: true } },
 } satisfies Prisma.OrderSelect;
 type Order = Prisma.OrderGetPayload<{select: typeof profileSelect}>;
+type LiveFeedback = { service_id: string; feedback: Prisma.JsonObject; shared: boolean };
 type Candidate = { serviceId: string; studentId: string; studentName: string; project: string; phase: string; channel: string; firstMonth: string };
 
 @Injectable()
@@ -33,17 +35,32 @@ export class OrderProfileService {
   }
 
   private async live(tx: Tx, ids: string[]) {
-    if (!ids.length) return new Map<string, Prisma.JsonObject>();
-    const rows = await tx.$queryRaw<{service_id: string; feedback: Prisma.JsonObject}[]>`
-      SELECT service_id,feedback FROM sprofile.crm_service_feedback WHERE service_id IN (${Prisma.join(ids)})`;
-    return new Map(rows.map(r => [r.service_id, r.feedback]));
+    if (!ids.length) return new Map<string, LiveFeedback>();
+    const rows = await tx.$queryRaw<LiveFeedback[]>`
+      SELECT f.service_id, f.feedback, EXISTS (
+        SELECT 1 FROM "OrderProfileService" l JOIN "Order" o ON o.id = l."orderId"
+        WHERE l."serviceId" = f.service_id AND o."deletedAt" IS NULL OFFSET 1
+      ) AS shared
+      FROM sprofile.crm_service_feedback f WHERE f.service_id IN (${Prisma.join(ids)})`;
+    return new Map(rows.map(r => [r.service_id, r]));
   }
 
-  private summaries(orders: Order[], live: Map<string, Prisma.JsonObject>) {
-    return orders.map(o => ({
-      orderId: o.id, orderNo: o.orderNo, product: o.product.name, enabled: o.profileSyncEnabled,
-      services: o.profileServices.map(l => o.profileSyncEnabled ? live.get(l.serviceId) : l.frozen).filter(Boolean),
-    }));
+  private feedback(o: Order, link: Order['profileServices'][number], live: Map<string, LiveFeedback>) {
+    if (!o.profileSyncEnabled) return isFeedbackObject(link.frozen) ? link.frozen : undefined;
+    const row = live.get(link.serviceId);
+    if (row?.feedback.serviceType !== 'teaching') return row?.feedback;
+    // Capture order-side evidence too, so disabling sync freezes the balance with the lessons.
+    return { ...row.feedback, sharedTeachingService: row.shared,
+      signedTeachingHours: o.quantity === 1 && o.unitPrice === null ? null : o.quantity };
+  }
+
+  private summaries(orders: Order[], live: Map<string, LiveFeedback>) {
+    return orders.map(o => {
+      const services = o.profileServices.map(link => this.feedback(o, link, live));
+      return { orderId: o.id, orderNo: o.orderNo, product: o.product.name, enabled: o.profileSyncEnabled,
+        services: services.filter(isFeedbackObject),
+        teachingBalance: o.product.category === '授课' ? teachingBalance(services) : undefined };
+    });
   }
 
   private async candidates(tx: Tx, o: Order) {
@@ -77,7 +94,8 @@ export class OrderProfileService {
       const c = await tx.customer.findFirst({ where: { id, deletedAt: null, ...customerScopeWhere(user) }, select: { id: true } });
       if (!c) throw new NotFoundException('客户不存在');
       const orders = await tx.order.findMany({ where: { customerId: id, deletedAt: null,
-        OR: [{ profileSyncEnabled: true }, { profileServices: { some: {} } }] }, select: profileSelect, orderBy: { signedAt: 'desc' } });
+        OR: [{ profileSyncEnabled: true }, { profileServices: { some: {} } }, { product: { category: '授课' } }] },
+        select: profileSelect, orderBy: { signedAt: 'desc' } });
       const live = await this.live(tx, orders.filter(o => o.profileSyncEnabled).flatMap(o => o.profileServices.map(l => l.serviceId)));
       return this.summaries(orders, live);
     }, { isolationLevel: 'RepeatableRead' });
@@ -90,7 +108,7 @@ export class OrderProfileService {
       if (!enabled) {
         const snapshots = await this.live(tx, o.profileServices.map(l => l.serviceId));
         for (const link of o.profileServices) {
-          const feedback = snapshots.get(link.serviceId);
+          const feedback = this.feedback(o, link, snapshots);
           if (!feedback) throw new BadRequestException('关联服务读取失败，请刷新后重试');
           await tx.orderProfileService.update({ where: { orderId_serviceId: { orderId: id, serviceId: link.serviceId } },
             data: { frozen: feedback as Prisma.InputJsonObject } });
