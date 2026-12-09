@@ -13,6 +13,7 @@
     "start:prod": "node dist/main.js",
     "test": "npm run build && node --test test/*.test.js",
     "test:finance": "npm run build && node --test test/finance.test.js",
+    "test:profile-tail": "node test/run-profile-tail.mjs",
     "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
