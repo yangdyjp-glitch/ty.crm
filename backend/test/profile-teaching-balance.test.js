@@ -21,6 +21,7 @@ test('counts opening usage and the full active lesson history with minute precis
   assert.equal(teachingBalance([record]).remainingMinutes, 215);
   assert.equal(teachingBalance([course(1, 0, [])]).remainingMinutes, 60);
   assert.equal(teachingBalance([course(1, 0, [60])]).remainingMinutes, 0);
+  assert.equal(teachingBalance([course(1, 0.6, [19.8, 39.6])]).remainingMinutes, 0);
 });
 
 test('combines exclusive services once and requires matching contract hours and complete records', () => {
@@ -82,5 +83,13 @@ test('both profile routes share the order balance, and closing sync freezes cont
   order.quantity = 1;
   order.unitPrice = null;
   row.feedback = course(1, 0, []);
-  assert.equal((await detail()).status, 'pending');
+  assert.equal((await detail()).remainingMinutes, 60);
+  await api.setEnabled(user, 1, false);
+  order.profileServices[0].frozen.signedTeachingHours = null;
+  order.quantity = 9;
+  assert.equal((await detail()).remainingMinutes, 60);
+  order.profileServices = [];
+  const unlinked = await api.get(user, 1);
+  assert.equal(unlinked.signedTeachingUnits, 9);
+  assert.equal(unlinked.teachingBalance.status, 'pending');
 });

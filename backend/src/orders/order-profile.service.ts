@@ -7,7 +7,7 @@ import { isFeedbackObject, teachingBalance } from './teaching-balance';
 
 type Tx = Prisma.TransactionClient;
 const profileSelect = {
-  id: true, customerId: true, orderNo: true, profileSyncEnabled: true, signedCustomerName: true, quantity: true, unitPrice: true,
+  id: true, customerId: true, orderNo: true, profileSyncEnabled: true, signedCustomerName: true, quantity: true,
   customer: { select: { name: true, realName: true } },
   product: { select: { name: true, category: true } },
   profileServices: { orderBy: { linkedAt: 'asc' as const }, select: { serviceId: true, frozen: true } },
@@ -46,20 +46,29 @@ export class OrderProfileService {
   }
 
   private feedback(o: Order, link: Order['profileServices'][number], live: Map<string, LiveFeedback>) {
-    if (!o.profileSyncEnabled) return isFeedbackObject(link.frozen) ? link.frozen : undefined;
+    if (!o.profileSyncEnabled) {
+      if (!isFeedbackObject(link.frozen)) return undefined;
+      // Earlier snapshots stored null specifically for a one-unit teaching order without a unit price.
+      if (link.frozen.serviceType === 'teaching' && link.frozen.signedTeachingHours === null)
+        return { ...link.frozen, signedTeachingHours: 1 };
+      return link.frozen;
+    }
     const row = live.get(link.serviceId);
     if (row?.feedback.serviceType !== 'teaching') return row?.feedback;
     // Capture order-side evidence too, so disabling sync freezes the balance with the lessons.
     return { ...row.feedback, sharedTeachingService: row.shared,
-      signedTeachingHours: o.quantity === 1 && o.unitPrice === null ? null : o.quantity };
+      signedTeachingHours: o.quantity };
   }
 
   private summaries(orders: Order[], live: Map<string, LiveFeedback>) {
     return orders.map(o => {
       const services = o.profileServices.map(link => this.feedback(o, link, live));
+      const teaching = o.product.category === '授课';
+      const signed = o.profileSyncEnabled || !services.length ? o.quantity : services.find(s => typeof s?.signedTeachingHours === 'number')?.signedTeachingHours;
       return { orderId: o.id, orderNo: o.orderNo, product: o.product.name, enabled: o.profileSyncEnabled,
         services: services.filter(isFeedbackObject),
-        teachingBalance: o.product.category === '授课' ? teachingBalance(services) : undefined };
+        signedTeachingUnits: teaching && typeof signed === 'number' ? signed : undefined,
+        teachingBalance: teaching ? teachingBalance(services) : undefined };
     });
   }
 

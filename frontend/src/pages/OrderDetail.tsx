@@ -55,7 +55,7 @@ interface OrderDetails {
   refundAmount: MoneyValue
   customer: { name: string; customerNo: string }
   salesOwners: { id: number; name: string }[]
-  product: { name: string }
+  product: { name: string; category?: string | null }
   payments: PaymentRecord[]
   refunds: RefundRecord[]
 }
@@ -254,7 +254,7 @@ export default function OrderDetail() {
             <Form.Item name="unitPrice" label="单价" rules={[{ required: true }]}>
               <InputNumber min={0} controls={false} style={{ width: 160 }} />
             </Form.Item>
-            <Form.Item name="quantity" label="数量" rules={[{ required: true }]}>
+            <Form.Item name="quantity" label={o.product.category === '授课' ? '签约课时' : '数量'} rules={[{ required: true }]}>
               <InputNumber min={1} precision={0} controls={false} style={{ width: 100 }} />
             </Form.Item>
             <Form.Item label="应缴金额">

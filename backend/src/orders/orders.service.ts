@@ -230,7 +230,7 @@ export class OrdersService {
               ownerUserId: true,
             },
           },
-          product: { select: { id: true, name: true } },
+          product: { select: { id: true, name: true, category: true } },
         },
       }),
       () => this.prisma.order.count({ where }),

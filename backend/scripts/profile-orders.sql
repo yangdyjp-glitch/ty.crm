@@ -7,7 +7,8 @@ BEGIN
  p.name AS product, coalesce(p.category,'') AS category,
  coalesce(nullif(cm."channelNameSnapshot",''),nullif(c."channelNameSnapshot",''),ch.name,a.name,'') AS channel,
  to_char((o."signedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo','YYYY-MM-DD') AS signed_day,
- ARRAY(SELECT l."serviceId" FROM crm."OrderProfileService" l WHERE l."orderId"=o.id ORDER BY l."serviceId") AS service_ids
+ ARRAY(SELECT l."serviceId" FROM crm."OrderProfileService" l WHERE l."orderId"=o.id ORDER BY l."serviceId") AS service_ids,
+ CASE WHEN p.category='授课' THEN o.quantity END AS teaching_units
  FROM crm."Order" o JOIN crm."Customer" c ON c.id=o."customerId" AND c."deletedAt" IS NULL
  JOIN crm."Product" p ON p.id=o."productId" LEFT JOIN crm."Channel" ch ON ch.id=c."channelId"
  LEFT JOIN crm."AcquisitionChannel" a ON a.id=c."acquisitionChannelId"
@@ -27,10 +28,10 @@ BEGIN
 
  CREATE OR REPLACE FUNCTION crm.attach_profile_service(p_no text,p_service text,p_new boolean,p_actor text)
  RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $link$
- DECLARE oid integer; category text; kind text; added integer; signer text; student text;
+ DECLARE oid integer; category text; kind text; added integer; signer text; student text; units integer;
  BEGIN
-   SELECT o.id,p.category,crm.profile_name(coalesce(nullif(o."signedCustomerName",''),nullif(c."realName",''),c.name))
-     INTO oid,category,signer FROM crm."Order" o JOIN crm."Customer" c ON c.id=o."customerId"
+   SELECT o.id,p.category,crm.profile_name(coalesce(nullif(o."signedCustomerName",''),nullif(c."realName",''),c.name)),o.quantity
+     INTO oid,category,signer,units FROM crm."Order" o JOIN crm."Customer" c ON c.id=o."customerId"
    JOIN crm."Product" p ON p.id=o."productId" WHERE o."orderNo"=p_no AND o."deletedAt" IS NULL
      AND c."deletedAt" IS NULL AND o."profileSyncEnabled" FOR UPDATE OF o;
    IF oid IS NULL THEN RAISE EXCEPTION 'PROFILE_LINK: 订单不存在或已关闭同步'; END IF;
@@ -40,6 +41,10 @@ BEGIN
      THEN RAISE EXCEPTION 'PROFILE_LINK: 服务类型与签约订单不符'; END IF;
    IF p_new AND EXISTS(SELECT 1 FROM crm."OrderProfileService" WHERE "orderId"=oid)
      THEN RAISE EXCEPTION 'PROFILE_LINK: 订单已有服务，请刷新后核对'; END IF;
+   IF p_new AND category='授课' AND units IS NOT NULL AND NOT EXISTS (
+     SELECT 1 FROM sprofile.crm_service_feedback WHERE service_id=p_service
+       AND (feedback #>> '{teachingTime,totalMinutes}')::numeric = units::numeric * 60
+   ) THEN RAISE EXCEPTION 'PROFILE_LINK: 签约课时已变化，请刷新订单后重新建档'; END IF;
    INSERT INTO crm."OrderProfileService" ("orderId","serviceId") VALUES (oid,p_service) ON CONFLICT DO NOTHING;
    GET DIAGNOSTICS added = ROW_COUNT;
    IF added=1 THEN

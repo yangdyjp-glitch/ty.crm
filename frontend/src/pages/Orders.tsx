@@ -23,7 +23,7 @@ import { COL, scrollTableProps } from '../components/tableLayout'
 import client from '../api/client'
 import { apiErrorMessage } from '../api/errors'
 import { useAuth } from '../auth/AuthContext'
-import { loadProducts } from '../api/options'
+import { loadProducts, type ProductOption } from '../api/options'
 import { CURRENCY_LABEL, ORDER_STATUS_LABEL, fmtDate, fmtMoney, todayDate } from '../api/types'
 import { moneyIn } from '../api/money'
 import { filterByCustomer } from '../utils/customerSearch'
@@ -50,7 +50,7 @@ interface OrderRow {
   signedAt?: string | null
   customer: OrderCustomer
   salesOwners?: NamedReference[]
-  product?: NamedReference | null
+  product?: (NamedReference & { category?: string | null }) | null
   currency: string
   unitPrice?: MoneyValue
   originalPrice: MoneyValue
@@ -69,11 +69,6 @@ interface OrderListResponse {
 
 interface CustomerListResponse {
   items: OrderCustomer[]
-}
-
-interface ProductOption extends NamedReference {
-  standardPrice?: MoneyValue
-  currency?: string | null
 }
 
 interface OrderFormValues {
@@ -198,6 +193,8 @@ export default function Orders() {
   const [modal, modalContext] = Modal.useModal()
   const [customers, setCustomers] = useState<OrderCustomer[]>([])
   const [products, setProducts] = useState<ProductOption[]>([])
+  const productId = Form.useWatch('productId', form)
+  const teachingOrder = products.find(p => p.id === productId)?.category === '授课'
   const fp = Form.useWatch('firstPaymentAmount', form)
   const tp = Form.useWatch('tailPaymentAmount', form)
   const up = Form.useWatch('unitPrice', form)
@@ -398,7 +395,8 @@ export default function Orders() {
       render: (c: string) => CURRENCY_LABEL[c],
     },
     { title: '单价', dataIndex: 'unitPrice', width: ORDER_COL.money, render: (_value: unknown, order) => fmtMoney(orderUnitPrice(order)), align: 'right' },
-    { title: '数量', dataIndex: 'quantity', width: ORDER_COL.quantity, render: (_value: unknown, order) => orderQuantity(order), align: 'right' },
+    { title: '数量', dataIndex: 'quantity', width: ORDER_COL.quantity, render: (_value: unknown, order) =>
+      order.product?.category === '授课' ? orderQuantity(order) + ' 课时' : orderQuantity(order), align: 'right' },
     { title: '优惠', dataIndex: 'discountAmount', width: ORDER_COL.money, render: fmtMoney, align: 'right' as const },
     { title: '应收', dataIndex: 'receivableAmount', width: ORDER_COL.money, render: fmtMoney, align: 'right' as const },
     { title: '已收', dataIndex: 'paidAmount', width: ORDER_COL.money, render: moneyIn, align: 'right' as const },
@@ -518,7 +516,7 @@ export default function Orders() {
             <Form.Item name="unitPrice" label="单价" rules={[{ required: true }]}>
               <InputNumber min={0} controls={false} style={{ width: 140 }} />
             </Form.Item>
-            <Form.Item name="quantity" label="数量" rules={[{ required: true }]}>
+            <Form.Item name="quantity" label={teachingOrder ? '签约课时' : '数量'} rules={[{ required: true }]}>
               <InputNumber min={1} precision={0} controls={false} style={{ width: 90 }} />
             </Form.Item>
             <Form.Item label="应缴金额">

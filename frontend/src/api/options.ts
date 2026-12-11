@@ -5,6 +5,7 @@ export type MoneyValue = string | number
 export interface ProductOption {
   id: number
   name: string
+  category?: string | null
   standardPrice: MoneyValue | null
   currency: string
 }
