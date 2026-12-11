@@ -115,7 +115,7 @@ const ORDER_COL = {
   person: COL.person,
   sales: COL.person,
   project: 170,
-  currency: 64,
+  currency: COL.currency,
   money: 112,
   quantity: 72,
   status: 96,

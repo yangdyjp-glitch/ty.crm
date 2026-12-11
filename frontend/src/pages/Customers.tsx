@@ -567,17 +567,8 @@ export default function Customers() {
 
   return (
     <div>
-      <Space style={{ marginBottom: 16 }} wrap>
-        <Input.Search
-          placeholder="称呼/真实姓名/电话/微信/编号"
-          allowClear
-          onSearch={(value) => {
-            setLoading(true)
-            setSearch(value)
-            setReloadKey((key) => key + 1)
-          }}
-          style={{ width: 240 }}
-        />
+      <header className="ty-crm-pagehead"><div className="ty-heading-text"><h1>客户列表</h1><p className="ty-subtitle"><span lang="en">Customer directory</span><span>客户与线索管理</span></p></div>
+        <div className="ty-header-actions">
         {canCreate && <Button type="primary" onClick={openCreate}>新增客户</Button>}
         {canManageSales && (
           <Upload
@@ -607,9 +598,22 @@ export default function Customers() {
           </Upload>
         )}
         <Button onClick={() => downloadFile('/customers/export', '客户.xlsx')}>导出</Button>
-      </Space>
-
-      <Table
+        </div>
+      </header>
+      <section className="ty-records" aria-label="客户记录">
+        <div className="ty-customers-tools"><div className="ty-list-title"><h2>全部客户</h2></div>
+        <Input.Search
+          placeholder="称呼/真实姓名/电话/微信/编号"
+          allowClear
+          onSearch={(value) => {
+            setLoading(true)
+            setSearch(value)
+            setReloadKey((key) => key + 1)
+          }}
+          style={{ width: 240 }}
+        />
+        </div>
+        <Table
         {...scrollTableProps}
         virtual
         scroll={{ x: columns.reduce((width, column) => width + Number(column.width), 0), y: bodyHeight }}
@@ -619,6 +623,7 @@ export default function Customers() {
         columns={columns}
         dataSource={data.items}
       />
+      </section>
 
       <Modal title="新增客户" open={modalOpen} onCancel={() => setModalOpen(false)} onOk={() => submitCreate()} confirmLoading={submitting} okText={submitting ? '处理中…' : '确定'} maskClosable={false} cancelButtonProps={{ disabled: submitting }} destroyOnClose>
         <Form form={form} layout="vertical" initialValues={{ sourceCategory: 'SELF' }} onValuesChange={(changed) => {

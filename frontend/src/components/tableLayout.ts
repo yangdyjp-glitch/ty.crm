@@ -33,7 +33,8 @@ export const pageTableProps = {
 export const scrollTableProps = {
   ...pageTableProps,
   pagination: false as const,
-  scroll: { x: 'max-content' as const, y: 'calc(100vh - 320px)' },
+  // 表头和表体使用相同的可用宽度，列宽之和超出时在表内滚动。
+  scroll: { x: '100%', y: 'calc(100vh - 320px)' },
 }
 
 export const smallTableProps = {

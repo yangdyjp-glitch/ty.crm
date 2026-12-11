@@ -11,43 +11,51 @@ import { crmBase, inPortal } from './portal'
 
 const FONT = "'NumTNR', var(--font-serif)"
 
+if (inPortal) {
+  const fontSheet = document.createElement("link");
+  fontSheet.rel = "stylesheet";
+  fontSheet.href = "/fonts/noto-serif-sc/index.css";
+  document.head.append(fontSheet);
+}
+
 const application = (
   <StrictMode>
     <ConfigProvider
       locale={zhCN}
+      button={{ autoInsertSpace: false }}
       theme={{
         token: {
-          colorPrimary: '#15803d',
-          colorInfo: '#15803d',
+          colorPrimary: '#853b5b',
+          colorInfo: '#853b5b',
           colorSuccess: '#10b981',
           colorWarning: '#f59e0b',
           colorError: '#ef4444',
-          colorLink: '#15803d',
-          borderRadius: 0,
+          colorLink: '#853b5b',
+          borderRadius: 6,
           fontFamily: FONT,
           fontSize: 14,
-          colorBorder: '#d4bb63',
-          colorBorderSecondary: '#e9dcab',
+          colorBorder: '#ced8da',
+          colorBorderSecondary: '#e1e7e8',
           colorTextHeading: '#0f172a',
-          colorText: '#1e2433',
-          colorBgLayout: '#e9f5ec',
+          colorText: '#303f47',
+          colorBgLayout: '#f5f7f7',
         },
         components: {
           Layout: {
             headerBg: 'transparent',
-            siderBg: '#15803d',
-            bodyBg: '#e9f5ec',
+            siderBg: '#853b5b',
+            bodyBg: '#f5f7f7',
             headerHeight: 56,
           },
           Card: { headerFontSize: 16 },
           Form: { itemMarginBottom: 14 },
           Table: {
-            headerBg: '#e3f3ea',
-            headerColor: '#15603a',
-            borderColor: '#e9dcab',
+            headerBg: '#f2f5f5',
+            headerColor: '#4b5d66',
+            borderColor: '#e1e7e8',
             cellFontSize: 14,
-            cellPaddingBlock: 9,
-            rowHoverBg: '#eef8f1',
+            cellPaddingBlock: 12,
+            rowHoverBg: '#faf6f8',
           },
           Statistic: { contentFontSize: 30, titleFontSize: 14 },
           Menu: {
@@ -64,9 +72,9 @@ const application = (
           },
           Button: {
             fontWeight: 500,
-            colorPrimary: '#166534',
-            colorPrimaryHover: '#15803d',
-            colorPrimaryActive: '#14532d',
+            colorPrimary: '#803956',
+            colorPrimaryHover: '#853b5b',
+            colorPrimaryActive: '#683047',
             primaryShadow: 'none',
             borderRadius: 6,
             borderRadiusLG: 6,

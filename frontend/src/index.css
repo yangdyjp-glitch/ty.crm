@@ -140,6 +140,14 @@ td.ant-table-cell[align='right'] {
 .ant-table-placeholder:hover > td {
   border-bottom: none !important;
 }
+/* 空状态按可视表宽居中，避免额外撑出一截横向滚动。 */
+.ant-table-placeholder > td:has(> .ant-table-expanded-row-fixed) {
+  padding-inline: 0 !important;
+}
+.ant-table-placeholder .ant-table-expanded-row-fixed {
+  margin-inline: 0;
+  max-inline-size: 100%;
+}
 
 /* ===== 操作列按钮：直角小按钮，按功能配色；删除恒定浅灰 ===== */
 .act-btn {
@@ -194,8 +202,9 @@ td.ant-table-cell[align='right'] {
 .customer-list-table .ant-table-tbody-virtual {
   border-top: 1px solid var(--line) !important;
 }
-.customer-list-table .ant-table-measure-row,
-.customer-list-table .ant-table-measure-row > td {
+/* 测量行负责同步表头和表体的列宽，自身不占行高。 */
+.ant-table-wrapper .ant-table-measure-row,
+.ant-table-wrapper .ant-table-measure-row > td {
   height: 0 !important;
   min-height: 0 !important;
   padding: 0 !important;
@@ -317,10 +326,6 @@ td.ant-table-cell[align='right'] {
 .cash-accounts-table .ant-table-body {
   min-height: calc(100vh - 292px);
 }
-.refunds-list-table .ant-table-body {
-  overflow-x: hidden !important;
-}
-
 /* 滚动条 */
 ::-webkit-scrollbar {
   width: 9px;

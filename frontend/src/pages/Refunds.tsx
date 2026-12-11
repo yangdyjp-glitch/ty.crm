@@ -185,7 +185,7 @@ export default function Refunds({ search, createButtonContainer }: {
           {
             title: '退款完成时间',
             dataIndex: 'completedAt',
-            width: COL.date,
+            width: COL.datetime,
             filters: arrivalMonthFilters,
             onFilter: (value, r) => arrivalMonthValue(r) === String(value),
             render: (t: string | null, r: RefundRow) => r.status === 'REFUNDED' ? (t ? fmtDate(t) : '日期未填') : '—',

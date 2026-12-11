@@ -1,4 +1,4 @@
-import { Layout, Menu, Avatar, Card } from 'antd'
+import { Layout, Menu, Card } from 'antd'
 import { useEffect, useState } from 'react'
 import type { MenuProps } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -7,7 +7,8 @@ import { ROLE_LABEL } from '../api/types'
 import ImpersonationBanner from '../components/ImpersonationBanner'
 import NotificationBell from '../components/NotificationBell'
 import PageHeader from '../components/PageHeader'
-import { inPortal } from '../portal'
+import { HomeOutlined, DashboardOutlined, TeamOutlined, FileTextOutlined, WalletOutlined, AuditOutlined, AppstoreOutlined, ApartmentOutlined, BarChartOutlined, UserOutlined, HistoryOutlined, CalendarOutlined, RightOutlined } from '@ant-design/icons'
+import { crmBase, inPortal } from '../portal'
 import { CustomerOverviewRequests } from '../api/customerOverview'
 
 type Item = { key: string; cn: string; en: string; roles: string[]; admin?: boolean }
@@ -25,12 +26,11 @@ const NAV: Item[] = [
   { key: '/audit-logs', cn: '操作日志', en: 'LOGS', roles: ['ADMIN'], admin: true },
 ]
 
-const rowLabel = (cn: string, en: string) => (
-  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-    <span>{cn}</span>
-    <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', letterSpacing: 1 }}>{en}</span>
-  </div>
-)
+const icons = { DASHBOARD: DashboardOutlined, CUSTOMERS: TeamOutlined, ORDERS: FileTextOutlined, PAYMENTS: WalletOutlined, SETTLEMENT: AuditOutlined, PRODUCTS: AppstoreOutlined, CHANNELS: ApartmentOutlined, REPORTS: BarChartOutlined, USERS: UserOutlined, LOGS: HistoryOutlined }
+function rowLabel(cn: string, en: string) {
+  const Icon = icons[en as keyof typeof icons]
+  return <><Icon aria-hidden="true" /><span>{cn}</span></>
+}
 
 export default function AppLayout() {
   const { user, logout } = useAuth()
@@ -42,6 +42,8 @@ export default function AppLayout() {
   }, [loc, overview])
   useEffect(() => () => overview.discardUnless(), [overview])
   const role = user?.role ?? ''
+  const displayName = user?.name || user?.username || '当前账号'
+  const accountMeta = [ROLE_LABEL[role], user?.username !== displayName ? user?.username : null].filter(Boolean).join(' · ')
   const visible = NAV.filter((n) => n.roles.includes(role))
   const main = visible.filter((n) => !n.admin)
   const admin = visible.filter((n) => n.admin)
@@ -73,43 +75,49 @@ export default function AppLayout() {
 
   return (
     <Layout style={{ height: '100%' }}>
-      <Layout.Sider width={224} style={{ background: 'linear-gradient(180deg, #14532d 0%, #2f7d4f 50%, #c2a02e 100%)', boxShadow: '4px 0 24px rgba(20, 83, 45, 0.22)', position: 'relative', zIndex: 2 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 18px 16px' }}>
-          <div>
-            <div style={{ color: '#fff', fontWeight: 900, fontSize: 22, letterSpacing: 1 }}>矩阵 CRM</div>
-            <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11, letterSpacing: 3, marginTop: 2 }}>MATRIX CRM</div>
-          </div>
-          <NotificationBell />
-        </div>
+      <Layout.Sider width={218} style={{ position: 'relative', zIndex: 2 }}>
+        <div className="ty-rail-top"><div className="ty-group-brand"><img src={crmBase + '/ui/brand.svg'} alt="途洋集团" /></div><NotificationBell /></div>
+        <div className="ty-badge"><div><strong>CRM</strong><span>客户管理</span></div><img src={crmBase + '/ui/module.webp'} alt="" /></div>
+        <p className="ty-nav-heading">业务导航</p>
         <Menu
           theme="dark"
           mode="inline"
           selectedKeys={[selected]}
           items={items}
           onClick={({ key }) => nav(key)}
-          style={{ background: 'transparent', borderInlineEnd: 'none', paddingBottom: 90 }}
+          style={{ background: 'transparent', borderInlineEnd: 'none' }}
         />
-        <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: 16, borderTop: '1px solid rgba(255,255,255,0.22)', background: 'rgba(0,0,0,0.3)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Avatar shape="square" style={{ background: '#ffffff', color: '#166534', fontWeight: 700 }}>矩</Avatar>
-            <div style={{ overflow: 'hidden' }}>
-              <div style={{ color: '#fff', fontSize: 13, fontWeight: 600 }}>{user?.name}</div>
-              <div style={{ color: 'rgba(255,255,255,0.62)', fontSize: 11 }}>{user?.username} · {ROLE_LABEL[role]}</div>
-            </div>
+        <section className="ty-account" aria-label="当前账号">
+          <div className="ty-account__identity">
+            <span className="ty-account__avatar" aria-hidden="true">{Array.from(displayName)[0]}</span>
+            <span className="ty-account__copy">
+              <strong className="ty-account__name" title={displayName}>{displayName}</strong>
+              <span className="ty-account__meta" title={accountMeta}>{accountMeta}</span>
+            </span>
           </div>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12, marginTop: 12 }}>
-            {inPortal && <><a href="/" style={{ color: '#fff' }}>返回 TYAI</a><a href="/account" style={{ color: '#fff' }}>我的账号</a></>}
-            <a onClick={logout} style={{ color: 'rgba(255,255,255,0.85)' }}>退出登录</a>
+          <div className="ty-account__tools" role="group" aria-label="账号操作">
+            {inPortal && <>
+              <a className="ty-account__action" href="/" aria-label="返回 TYAI 工作台" title="返回 TYAI 工作台">
+                <span className="ty-account__icon" data-icon="home" aria-hidden="true" />工作台
+              </a>
+              <a className="ty-account__action" href="/account" aria-label="个人账号" title="个人账号">
+                <span className="ty-account__icon" data-icon="user" aria-hidden="true" />账号
+              </a>
+            </>}
+            <button type="button" className="ty-account__action" data-action="logout" onClick={logout} aria-label="退出登录" title="退出登录">
+              <span className="ty-account__icon" data-icon="logout" aria-hidden="true" />退出
+            </button>
           </div>
-        </div>
+        </section>
       </Layout.Sider>
       <Layout>
         <ImpersonationBanner />
+        <header className="ty-topbar"><div className="ty-crumb"><HomeOutlined /><span>集团工作台</span><RightOutlined /><span>CRM</span><RightOutlined /><strong>{isDetail ? (loc.pathname.startsWith('/orders/') ? '订单详情' : '客户详情') : loc.pathname === '/customers' ? '客户列表' : current?.cn || '仪表盘'}</strong></div><span className="ty-day"><CalendarOutlined />{new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}</span></header>
         <Layout.Content style={{ margin: 12, padding: 16, overflow: 'auto' }}>
-          {showHeader ? (
+          {showHeader && loc.pathname !== '/customers' ? (
             <>
               <PageHeader eyebrow={current!.en} title={current!.cn} />
-              <Card styles={{ body: { padding: 12 } }}>
+              <Card className="crm-page-panel">
                 <Outlet context={overview} />
               </Card>
             </>

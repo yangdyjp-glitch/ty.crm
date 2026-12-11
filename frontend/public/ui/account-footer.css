@@ -1,0 +1,183 @@
+/* Shared desktop account footer. Scope every rule to the account area so each
+   application can keep its routing, permissions and native menu behavior. */
+.ty-account {
+  --account-ink: var(--rail-title, #21333b);
+  --account-muted: var(--rail-muted, #52666c);
+  --account-line: var(--rail-line, #dce3e4);
+  --account-focus: var(--rail-focus, #365d68);
+  --account-font: "NumTNR", "Noto Serif SC Variable", "Group Serif", "S-Profile UI", Georgia, "Songti SC", SimSun, serif;
+  box-sizing: border-box;
+  flex: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin-top: auto;
+  padding: 12px 0;
+  border-top: 1px solid var(--account-line);
+  color: var(--account-ink);
+  font: 500 14px/1.35 var(--account-font);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.ty-account *, .ty-account *::before, .ty-account *::after { box-sizing: border-box; }
+.ty-account .ty-account__identity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  height: 38px;
+  padding-inline: 4px;
+  text-align: start;
+}
+.ty-account .ty-account__avatar {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--rail-badge-line, #d8e2e2);
+  border-radius: 50%;
+  background: var(--rail-surface, #edf2f2);
+  color: var(--rail-accent, #3e5860);
+  font: 650 15px/1 var(--account-font);
+}
+.ty-account .ty-account__copy { display: grid; gap: 2px; min-width: 0; }
+.ty-account .ty-account__name, .ty-account .ty-account__meta {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ty-account .ty-account__name { color: var(--account-ink); font: 650 14px/18px var(--account-font); }
+.ty-account .ty-account__meta { color: var(--account-muted); font: 450 12px/16px var(--account-font); }
+.ty-account .ty-account__tools {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 2px;
+  gap: 1px;
+  border: 1px solid var(--account-line);
+  border-radius: 6px;
+  background: var(--rail-surface, #f6f8f8);
+}
+.ty-account .ty-account__action, .ty-account .ty-account__menuline {
+  min-width: 0;
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--rail-text, #435a62);
+  background: transparent;
+  text-decoration: none;
+  cursor: pointer;
+  font: 550 12px/1.2 var(--account-font);
+  white-space: nowrap;
+}
+.ty-account .ty-account__action:hover, .ty-account .ty-account__action:focus-visible,
+.ty-account .ty-account__trigger:hover .ty-account__tools, .ty-account .ty-account__trigger[aria-expanded="true"] .ty-account__tools {
+  background: var(--rail-hover, #e9eff0);
+  color: var(--account-ink);
+}
+.ty-account .ty-account__action[data-action="logout"]:hover,
+.ty-account .ty-account__panel button[data-action="logout"]:hover { color: var(--rail-danger, #8a4947); background: var(--rail-danger-bg, #f7eeed); }
+.ty-account .ty-account__action:focus-visible, .ty-account .ty-account__trigger:focus-visible,
+.ty-account .ty-account__panel button:focus-visible { outline: 2px solid var(--account-focus); outline-offset: 1px; }
+.ty-account .ty-account__icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  display: inline-block;
+  background: currentColor;
+  mask: var(--account-icon) center / contain no-repeat;
+}
+.ty-account__icon[data-icon="home"] {
+  --account-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223.5%22%20y%3D%223.5%22%20width%3D%227%22%20height%3D%227%22%20rx%3D%221.4%22%2F%3E%3Crect%20x%3D%2213.5%22%20y%3D%223.5%22%20width%3D%227%22%20height%3D%227%22%20rx%3D%221.4%22%2F%3E%3Crect%20x%3D%223.5%22%20y%3D%2213.5%22%20width%3D%227%22%20height%3D%227%22%20rx%3D%221.4%22%2F%3E%3Crect%20x%3D%2213.5%22%20y%3D%2213.5%22%20width%3D%227%22%20height%3D%227%22%20rx%3D%221.4%22%2F%3E%3C%2Fsvg%3E");
+}
+.ty-account__icon[data-icon="user"] {
+  --account-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%228%22%20r%3D%223.6%22%2F%3E%3Cpath%20d%3D%22M4.5%2020c.6-4.3%203.1-6.2%207.5-6.2s6.9%201.9%207.5%206.2%22%2F%3E%3C%2Fsvg%3E");
+}
+.ty-account__icon[data-icon="logout"] {
+  --account-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M10%204H5.2A1.7%201.7%200%200%200%203.5%205.7v12.6A1.7%201.7%200%200%200%205.2%2020H10m.2-8H21m-4-4%204%204-4%204%22%2F%3E%3C%2Fsvg%3E");
+}
+.ty-account__icon[data-icon="tools"] {
+  --account-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%206h12M8%2012h12M8%2018h12%22%2F%3E%3Ccircle%20cx%3D%223.7%22%20cy%3D%226%22%20r%3D%22.7%22%2F%3E%3Ccircle%20cx%3D%223.7%22%20cy%3D%2212%22%20r%3D%22.7%22%2F%3E%3Ccircle%20cx%3D%223.7%22%20cy%3D%2218%22%20r%3D%22.7%22%2F%3E%3C%2Fsvg%3E");
+}
+.ty-account__icon[data-icon="up"] {
+  --account-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m6.5%2014.5%205.5-5.5%205.5%205.5%22%2F%3E%3C%2Fsvg%3E");
+}
+.ty-account__icon[data-icon="download"] {
+  --account-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%203v12m-4.5-4.5L12%2015l4.5-4.5M4%2015.5V20h16v-4.5%22%2F%3E%3C%2Fsvg%3E");
+}
+.ty-account__icon[data-icon="folder"] {
+  --account-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3.5%207a1.5%201.5%200%200%201%201.5-1.5h4.5l2%202H19a1.5%201.5%200%200%201%201.5%201.5v9a1.5%201.5%200%200%201-1.5%201.5H5A1.5%201.5%200%200%201%203.5%2018zm3%206.5h8m-3-3%203%203-3%203%22%2F%3E%3C%2Fsvg%3E");
+}
+.ty-account__icon[data-icon="key"] {
+  --account-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2215.5%22%20cy%3D%228.5%22%20r%3D%225%22%2F%3E%3Cpath%20d%3D%22m12%2012-8.5%208.5v-4l2-2h2v-2h2M17%207h.01%22%2F%3E%3C%2Fsvg%3E");
+}
+
+.ty-account .ty-account__trigger {
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 5px;
+  color: inherit;
+  background: transparent;
+  box-shadow: none;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.ty-account .ty-account__trigger:hover { background: transparent; }
+.ty-account .ty-account__menuline { justify-content: flex-start; padding-inline: 7px; gap: 7px; }
+.ty-account .ty-account__chevron { margin-left: auto; }
+.ty-account .ty-account__trigger[aria-expanded="true"] .ty-account__chevron { transform: rotate(180deg); }
+.ty-account .ty-account__panel {
+  position: absolute;
+  z-index: 12;
+  inset: auto 0 calc(100% + 4px);
+  display: grid;
+  gap: 1px;
+  max-height: min(60vh, 320px);
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--account-line);
+  border-radius: 8px;
+  background: var(--rail-surface, #fff);
+  box-shadow: 0 5px 18px rgb(35 52 59 / 10%);
+}
+.ty-account .ty-account__panel button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 33px;
+  gap: 9px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--account-ink);
+  background: transparent;
+  text-align: start;
+  font: 550 13px/1.35 var(--account-font);
+  cursor: pointer;
+}
+.ty-account .ty-account__panel button:hover { background: var(--rail-hover, #eef3f3); }
+.ty-account .ty-account__panel button[data-action="logout"] { margin-top: 3px; border-top: 1px solid var(--account-line); border-radius: 0 0 4px 4px; }
+@media (forced-colors: active) {
+  .ty-account .ty-account__icon { forced-color-adjust: none; background-color: ButtonText; }
+}

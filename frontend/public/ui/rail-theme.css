@@ -1,0 +1,58 @@
+/* The palette is local to the navigation rail. The workspace keeps its light theme. */
+:where(.ty-compass-rail, .crm .ant-layout-sider, .sgu .sidebar, .ty-profile .sidebar) {
+  --rail-title: #f6f8f9;
+  --rail-text: color-mix(in srgb, white 87%, var(--rail-bg));
+  --rail-icon: color-mix(in srgb, white 46%, var(--rail-accent));
+  --rail-muted: color-mix(in srgb, white 70%, var(--rail-bg));
+  --rail-surface: color-mix(in srgb, var(--rail-accent) 8%, var(--rail-bg));
+  --rail-hover: color-mix(in srgb, var(--rail-accent) 13%, var(--rail-bg));
+  --rail-active: color-mix(in srgb, var(--rail-accent) 21%, var(--rail-bg));
+  --rail-line: color-mix(in srgb, var(--rail-accent) 27%, var(--rail-bg));
+  --rail-danger: #ffc8c8;
+  --rail-danger-bg: #4d333e;
+  --rail-focus: color-mix(in srgb, white 60%, var(--rail-accent));
+  --rail-badge: linear-gradient(110deg, color-mix(in srgb, var(--rail-bg) 93%, black), color-mix(in srgb, var(--rail-accent) 14%, var(--rail-bg)));
+  --rail-badge-line: color-mix(in srgb, var(--rail-accent) 31%, var(--rail-bg));
+  scrollbar-color: color-mix(in srgb, var(--rail-accent) 50%, var(--rail-bg)) var(--rail-bg);
+}
+
+:where(.ty-compass-rail) {
+  --rail-bg: #183f70;
+  --rail-accent: #b5d6ff;
+}
+:where(.sgu .sidebar) {
+  --rail-bg: #174f3e;
+  --rail-accent: #b6ead1;
+}
+:where(.crm .ant-layout-sider) {
+  --rail-bg: #682d4e;
+  --rail-accent: #facbe0;
+}
+:where(.ty-profile .sidebar) {
+  --rail-bg: #67451e;
+  --rail-accent: #f9dfab;
+}
+
+:where(.ty-compass-rail, .crm .ant-layout-sider, .sgu .sidebar, .ty-profile .sidebar) :is(.ty-group-brand img, img.ty-logo) {
+  filter: brightness(0) invert(96%);
+}
+:where(.ty-compass-rail, .crm .ant-layout-sider, .sgu .sidebar, .ty-profile .sidebar) :is(.ty-compass-badge, .ty-badge, .ty-module) span {
+  color: var(--rail-accent);
+}
+:where(.ty-compass-rail, .crm .ant-layout-sider, .sgu .sidebar, .ty-profile .sidebar) :is(.ty-compass-badge, .ty-badge, .ty-module) img {
+  filter: brightness(1.12);
+}
+:is(.ty-compass-rail, .crm .ant-layout-sider, .sgu .sidebar, .ty-profile .sidebar) :is(a, button, [role="menuitem"]):focus-visible {
+  outline: 2px solid var(--rail-focus);
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  :where(.ty-compass-rail, .crm .ant-layout-sider, .sgu .sidebar, .ty-profile .sidebar) :is([aria-current="page"], .ant-menu-item-selected) {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}
+@media (forced-colors: active) and (prefers-color-scheme: light) {
+  :where(.ty-compass-rail, .crm .ant-layout-sider, .sgu .sidebar, .ty-profile .sidebar) :is(.ty-group-brand img, img.ty-logo) { filter: none; }
+}
