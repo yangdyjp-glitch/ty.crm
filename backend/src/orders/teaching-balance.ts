@@ -8,13 +8,12 @@ function wholeNumber(value: Prisma.JsonValue | undefined, minimum: number): valu
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum;
 }
 
-// S-Profile keeps legacy minutes and decimal course units exactly at this scale.
-const minuteScale = 1000;
-function scaledMinutes(value: Prisma.JsonValue | undefined, allowZero = false) {
+// Round each entry before summing, including entries in historical snapshots.
+function creditedMinutes(value: Prisma.JsonValue | undefined, allowZero = false) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || (!allowZero && value === 0) ||
       Number(value.toFixed(3)) !== value) return null;
-  const scaled = Math.round(value * minuteScale);
-  return Number.isSafeInteger(scaled) ? scaled : null;
+  const rounded = Math.round(value / 30) * 30;
+  return Number.isSafeInteger(rounded) ? rounded : null;
 }
 
 type TeachingBalance =
@@ -38,8 +37,8 @@ export function teachingBalance(services: (Prisma.JsonObject | undefined)[]): Te
         service.signedTeachingHours !== signedHours) return incomplete;
     const time = service.teachingTime;
     if (!isFeedbackObject(time) || !Array.isArray(service.lessons)) return incomplete;
-    const total = scaledMinutes(time.totalMinutes);
-    const before = scaledMinutes(time.openingMinutes, true);
+    const total = creditedMinutes(time.totalMinutes);
+    const before = creditedMinutes(time.openingMinutes, true);
     if (total === null || before === null) return incomplete;
 
     let serviceUsed = before;
@@ -47,7 +46,7 @@ export function teachingBalance(services: (Prisma.JsonObject | undefined)[]): Te
     for (const lesson of service.lessons) {
       if (!isFeedbackObject(lesson)) return incomplete;
       if (lesson.voided === true) continue;
-      const duration = scaledMinutes(lesson.minutes);
+      const duration = creditedMinutes(lesson.minutes, true);
       if (typeof lesson.id !== 'string' || !lesson.id || ids.has(lesson.id) || duration === null) return incomplete;
       ids.add(lesson.id);
       serviceUsed += duration;
@@ -57,8 +56,8 @@ export function teachingBalance(services: (Prisma.JsonObject | undefined)[]): Te
     opening += before;
     used += serviceUsed;
   }
-  if (signedMinutes * minuteScale !== agreed)
+  if (signedMinutes !== agreed)
     return { status: 'pending', reason: '签约课时与关联授课服务的总课时不一致' };
-  return { status: 'ready', signedMinutes, openingMinutes: opening / minuteScale,
-    usedMinutes: used / minuteScale, remainingMinutes: (agreed - used) / minuteScale };
+  return { status: 'ready', signedMinutes, openingMinutes: opening,
+    usedMinutes: used, remainingMinutes: agreed - used };
 }

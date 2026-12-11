@@ -11,17 +11,23 @@ function course(hours, openingMinutes, durations) {
   };
 }
 
-test('counts opening usage and the full active lesson history with minute precision', () => {
+test('credits the opening and each active lesson to the nearest half unit before summing', () => {
   const record = course(8, 90, [60, 30, 25, 30, 30, 30, 30]);
   record.lessons.push({ id: 'void', minutes: 120, voided: true });
-  assert.deepEqual(teachingBalance([record]), { status: 'ready', signedMinutes: 480, openingMinutes: 90, usedMinutes: 325, remainingMinutes: 155 });
+  assert.deepEqual(teachingBalance([record]), { status: 'ready', signedMinutes: 480, openingMinutes: 90, usedMinutes: 330, remainingMinutes: 150 });
   record.lessons[0].minutes = 90;
-  assert.equal(teachingBalance([record]).remainingMinutes, 125);
+  assert.equal(teachingBalance([record]).remainingMinutes, 120);
   record.lessons[0].voided = true;
-  assert.equal(teachingBalance([record]).remainingMinutes, 215);
+  assert.equal(teachingBalance([record]).remainingMinutes, 210);
   assert.equal(teachingBalance([course(1, 0, [])]).remainingMinutes, 60);
   assert.equal(teachingBalance([course(1, 0, [60])]).remainingMinutes, 0);
   assert.equal(teachingBalance([course(1, 0.6, [19.8, 39.6])]).remainingMinutes, 0);
+  assert.equal(teachingBalance([course(2, 0, [15, 15])]).usedMinutes, 60);
+  assert.equal(teachingBalance([course(2, 0, [30])]).usedMinutes, 30);
+  assert.equal(teachingBalance([course(4, 15, [0, 14.999, 44.999, 45, 75])]).usedMinutes, 210);
+  assert.deepEqual(teachingBalance([course(125, 1320, [80, 120])]), {
+    status: 'ready', signedMinutes: 7500, openingMinutes: 1320, usedMinutes: 1530, remainingMinutes: 5970,
+  });
 });
 
 test('combines exclusive services once and requires matching contract hours and complete records', () => {
@@ -32,7 +38,7 @@ test('combines exclusive services once and requires matching contract hours and 
   assert.deepEqual(teachingBalance([first, second]), { status: 'ready', signedMinutes: 480, openingMinutes: 30, usedMinutes: 180, remainingMinutes: 300 });
   for (const records of [[], [first], [first, undefined], [{ ...first, signedTeachingHours: null }],
     [first, { ...second, sharedTeachingService: true }], [{ serviceType:'teaching', lessons:[] }],
-    [first, { ...second, teachingTime: { totalMinutes:180 } }], [course(1, 0, [61])],
+    [first, { ...second, teachingTime: { totalMinutes:180 } }], [course(1, 0, [75])],
     [course(1, 0, [null])], [{ ...course(1, 0, []), lessons:[{ id:'L', minutes:15 },{ id:'L', minutes:15 }] }]]) {
     assert.equal(teachingBalance(records).status, 'pending');
   }
@@ -42,7 +48,7 @@ test('both profile routes share the order balance, and closing sync freezes cont
   const order = { id:1, orderNo:'TEST', customerId:2, customer:{ name:'测试' }, profileSyncEnabled:true,
     quantity:80, unitPrice:10, product:{ name:'培训', category:'授课' }, profileServices:[{ serviceId:'S', frozen:null }] };
   const applicationOrder = { ...order, id:2, product:{ name:'申请', category:'申请' }, profileServices:[] };
-  const row = { service_id:'S', shared:false, feedback:course(80, 3600, [180]) };
+  const row = { service_id:'S', shared:false, feedback:course(80, 3600, [170]) };
   delete row.feedback.signedTeachingHours;
   delete row.feedback.sharedTeachingService;
   let reads = 0;

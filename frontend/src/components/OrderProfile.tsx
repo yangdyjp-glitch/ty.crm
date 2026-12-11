@@ -70,7 +70,7 @@ function feedbackTime(value?: string | null) {
 }
 
 function courseHours(minutes: number) {
-  return Number((minutes / 60).toFixed(4)) + ' 课时'
+  return (Math.round(minutes / 30) / 2) + ' 课时'
 }
 
 function CourseBalance({ balance, signed }: { balance: TeachingBalance; signed?: number }) {
