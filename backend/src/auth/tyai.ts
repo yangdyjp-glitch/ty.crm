@@ -24,6 +24,13 @@ export class TyaiUsers {
       return {accounts:rows.map(u=>({id:String(u.id),login:u.username,name:u.name,role:u.role,active:u.status==='active'}))};
     }
     if(claim?.kind!=='provision'||!Object.values(UserRole).includes(claim.role as UserRole))throw new ForbiddenException('需要平台授权');
+    if(claim.phase==='disable'){
+      const id=Number(claim.local);
+      if(!Number.isSafeInteger(id)||id<=0||String(id)!==claim.local)throw new ForbiddenException('缺少有效的绑定账号');
+      // Repeated calls and identities already removed locally are safe to acknowledge.
+      await this.prisma.user.updateMany({where:{id},data:{status:'disabled'}});
+      return {id:claim.local,disabled:true};
+    }
     const role=claim.role as UserRole;
     if(claim.local){
       const id=Number(claim.local);

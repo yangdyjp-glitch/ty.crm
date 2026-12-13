@@ -9,7 +9,7 @@ export interface TyaiIdentity {
   name?: string;
   sid?: string;
   overview?: { start: string; end: string };
-  phase?: 'prepare' | 'apply';
+  phase?: 'prepare' | 'apply' | 'disable';
 }
 
 export class TyaiAssertionError extends Error {

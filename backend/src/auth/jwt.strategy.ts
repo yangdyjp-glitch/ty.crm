@@ -35,7 +35,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         ? this.prisma.user.findUnique({ where: { id: payload.impersonatorId } })
         : Promise.resolve(null),
     ]);
-    if (!user || user.status !== 'active') {
+    if (!user || user.deletedAt || user.status !== 'active' ||
+        (payload.impersonatorId && (!impersonator || impersonator.deletedAt ||
+          impersonator.status !== 'active' || impersonator.role !== UserRole.ADMIN))) {
       throw new UnauthorizedException();
     }
     return {
