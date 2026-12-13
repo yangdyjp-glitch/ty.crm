@@ -17,7 +17,7 @@ export class NotificationsController {
 
   @Get()
   list(@CurrentUser() u: AuthUser, @Query('unreadOnly') unreadOnly?: string) {
-    return this.notif.listForUser(u.id, unreadOnly === '1');
+    return this.notif.listForUser(u, unreadOnly === '1');
   }
 
   @Get('unread-count')

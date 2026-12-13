@@ -54,9 +54,14 @@ export class CustomersController {
     return this.customers.joinSales(user, id, input);
   }
 
+  @Get('export-count')
+  countForExport(@CurrentUser() user: AuthUser, @Query() q: CustomerListQuery) {
+    return this.customers.countForExport(user, q);
+  }
+
   @Get('export')
-  async export(@CurrentUser() user: AuthUser, @Res() res: Response) {
-    const buf = await this.customers.exportExcel(user);
+  async export(@CurrentUser() user: AuthUser, @Query() q: CustomerListQuery, @Res() res: Response) {
+    const buf = await this.customers.exportExcel(user,q);
     res.set({
       'Content-Type':
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

@@ -39,7 +39,7 @@ export class OrdersController {
 
   @Post(':id/profile-links')
   linkProfile(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() body: ProfileLinkDto) {
-    return this.profiles.link(user, id, body.serviceId, body.otherOrderIds);
+    return this.profiles.link(user, id, body.serviceId, body.otherOrderIds,body.expected);
   }
 
   @Get()

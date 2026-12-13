@@ -8,7 +8,7 @@ BEGIN
  coalesce(nullif(cm."channelNameSnapshot",''),nullif(c."channelNameSnapshot",''),ch.name,a.name,'') AS channel,
  to_char((o."signedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo','YYYY-MM-DD') AS signed_day,
  ARRAY(SELECT l."serviceId" FROM crm."OrderProfileService" l WHERE l."orderId"=o.id ORDER BY l."serviceId") AS service_ids,
- CASE WHEN p.category='授课' THEN o.quantity END AS teaching_units
+ CASE WHEN p.category='授课' THEN o.quantity END AS teaching_units, o.id AS order_id, o.status::text AS order_status
  FROM crm."Order" o JOIN crm."Customer" c ON c.id=o."customerId" AND c."deletedAt" IS NULL
  JOIN crm."Product" p ON p.id=o."productId" LEFT JOIN crm."Channel" ch ON ch.id=c."channelId"
  LEFT JOIN crm."AcquisitionChannel" a ON a.id=c."acquisitionChannelId"
@@ -33,8 +33,8 @@ BEGIN
    SELECT o.id,p.category,crm.profile_name(coalesce(nullif(o."signedCustomerName",''),nullif(c."realName",''),c.name)),o.quantity
      INTO oid,category,signer,units FROM crm."Order" o JOIN crm."Customer" c ON c.id=o."customerId"
    JOIN crm."Product" p ON p.id=o."productId" WHERE o."orderNo"=p_no AND o."deletedAt" IS NULL
-     AND c."deletedAt" IS NULL AND o."profileSyncEnabled" FOR UPDATE OF o;
-   IF oid IS NULL THEN RAISE EXCEPTION 'PROFILE_LINK: 订单不存在或已关闭同步'; END IF;
+     AND c."deletedAt" IS NULL AND o."profileSyncEnabled" AND o.status::text NOT IN ('REFUNDED','CANCELLED') FOR UPDATE OF o;
+   IF oid IS NULL THEN RAISE EXCEPTION 'PROFILE_LINK: 订单不存在、已退款、已取消或已关闭同步'; END IF;
    SELECT service_type,crm.profile_name(student_name) INTO kind,student FROM sprofile.crm_service_directory WHERE service_id=p_service;
    IF student IS NULL OR student = '' OR student IS DISTINCT FROM signer THEN RAISE EXCEPTION 'PROFILE_LINK: 服务学生与签约姓名不符'; END IF;
    IF kind IS NULL OR (category='授课' AND kind<>'teaching') OR (category='申请' AND kind<>'application')

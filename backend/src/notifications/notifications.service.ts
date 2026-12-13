@@ -8,6 +8,8 @@ import {
   UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuthUser } from '../auth/current-user.decorator';
+import { customerScopeWhere } from '../common/scope';
 
 @Injectable()
 export class NotificationsService {
@@ -35,11 +37,25 @@ export class NotificationsService {
     return this.prisma.notification.create({ data: p });
   }
 
-  listForUser(userId: number, unreadOnly: boolean) {
-    return this.prisma.notification.findMany({
-      where: { userId, ...(unreadOnly ? { isRead: false } : {}) },
+  async listForUser(user: AuthUser, unreadOnly: boolean) {
+    const rows = await this.prisma.notification.findMany({
+      where: { userId:user.id, ...(unreadOnly ? { isRead: false } : {}) },
       orderBy: { id: 'desc' },
       take: 100,
+    });
+    // Notifications may outlive assignments. Do not expose a former customer's name or number.
+    const ids = (kind:string) => rows.filter(n=>n.relatedType===kind && n.relatedId).map(n=>n.relatedId!);
+    const customers=ids('Customer'),orders=ids('Order');
+    const scope={deletedAt:null,...customerScopeWhere(user)};
+    const [allowedCustomers,allowedOrders]=await Promise.all([
+      customers.length?this.prisma.customer.findMany({where:{AND:[scope,{id:{in:customers}}]},select:{id:true}}):[] as {id:number}[],
+      orders.length?this.prisma.order.findMany({where:{id:{in:orders},deletedAt:null,customer:scope},select:{id:true}}):[] as {id:number}[],
+    ]);
+    return rows.map(n=>{
+      const denied=n.relatedType==='Customer' ? !allowedCustomers.some(c=>c.id===n.relatedId)
+        : n.relatedType==='Order' ? !allowedOrders.some(o=>o.id===n.relatedId)
+        : n.relatedType==='Commission' && user.role!==UserRole.ADMIN;
+      return denied ? {id:n.id,isRead:n.isRead,title:'记录已移除或当前无访问权限',unavailable:true} : n;
     });
   }
 

@@ -51,6 +51,14 @@ export interface CustomerListQuery {
   all?: string;
   page?: string;
   pageSize?: string;
+  sources?: string;
+  statuses?: string;
+  intentions?: string;
+  sales?: string;
+  facets?: string;
+  afterId?: string;
+  beforeId?: string;
+  expectedCount?: string;
 }
 
 @Injectable()
@@ -251,10 +259,7 @@ export class CustomersService {
     });
   }
 
-  async list(user: AuthUser, q: CustomerListQuery) {
-    const showAll = q.all === '1' || q.all === 'true';
-    const page = Math.max(1, parseInt(q.page || '1', 10));
-    const pageSize = Math.min(100, Math.max(1, parseInt(q.pageSize || '20', 10)));
+  private customerWhere(user: AuthUser, q: CustomerListQuery) {
     const where: Prisma.CustomerWhereInput = {
       deletedAt: null,
       ...customerScopeWhere(user),
@@ -275,12 +280,62 @@ export class CustomersService {
       where.intentionLevel = q.intentionLevel as IntentionLevel;
     if (q.channelId) where.channelId = parseInt(q.channelId, 10);
     if (q.ownerUserId) where.salesMembers = { some: { userId: parseInt(q.ownerUserId, 10), removedAt: null } };
+    const extra: Prisma.CustomerWhereInput[] = [];
+    const invalid = () => { throw new BadRequestException('筛选项无效，请重新选择'); };
+    const parse = (value?: string) => {
+      if (value === undefined) return [];
+      if (!value || typeof value !== 'string') return invalid();
+      return [...new Set(value.split(','))];
+    };
+    const idOf = (s:string) => /^[1-9]\d*$/.test(s) && Number(s)<=2147483647 ? Number(s) : invalid();
+    const statuses=parse(q.statuses), intentions=parse(q.intentions), sources=parse(q.sources), sales=parse(q.sales);
+    if (statuses.length) extra.push({mainStatus:{in:statuses.map(value=>
+      Object.prototype.hasOwnProperty.call(CustomerMainStatus,value) ? value as CustomerMainStatus : invalid())}});
+    if (intentions.length) extra.push({OR:intentions.map(value=>({intentionLevel:value==='__EMPTY__' ? null :
+      Object.prototype.hasOwnProperty.call(IntentionLevel,value) ? value as IntentionLevel : invalid()}))});
+    if (sources.length) extra.push({OR:sources.map(token=>{
+      const [category,channel,acq,...other] = token.split(':');
+      if (!Object.prototype.hasOwnProperty.call(SourceCategory,category) || other.length) return invalid();
+      return {sourceCategory: category as SourceCategory,channelId:channel==='0'?null:idOf(channel),
+        acquisitionChannelId:acq==='0'?null:idOf(acq)};
+    })});
+    if (sales.length) extra.push({OR:sales.map(value=>({salesMembers:value==='__UNASSIGNED__'
+      ? {none:{removedAt:null}} : {some:{userId:idOf(value),removedAt:null}}}))});
+    return extra.length ? { AND:[where,...extra] } : where;
+  }
 
-    const [items, total] = await readPage(this.prisma, showAll,
+  // Facets use the same visible search population, irrespective of the current page.
+  private async customerFacets(user: AuthUser, search?: string) {
+    const where=this.customerWhere(user,{search});
+    const [sources,counts,owners,unassigned]=await Promise.all([
+      this.prisma.customer.groupBy({by:['sourceCategory','channelId','acquisitionChannelId'],where}),
+      this.prisma.customer.groupBy({by:['mainStatus'],where,_count:true}),
+      this.prisma.user.findMany({where:{customerMemberships:{some:{removedAt:null,customer:where}}},select:{id:true,name:true}}),
+      this.prisma.customer.findFirst({where:{AND:[where,{salesMembers:{none:{removedAt:null}}}]},select:{id:true}}),
+    ]);
+    const [channels,acquisition]=await Promise.all([
+      this.prisma.channel.findMany({where:{id:{in:sources.map(s=>s.channelId||0)}},select:{id:true,name:true}}),
+      this.prisma.acquisitionChannel.findMany({where:{id:{in:sources.map(s=>s.acquisitionChannelId||0)}},select:{id:true,name:true}}),
+    ]);
+    const ch = new Map(channels.map(c=>[c.id,c.name])), acq = new Map(acquisition.map(c=>[c.id,c.name]));
+    return {sources:sources.map(s=>({category:s.sourceCategory, name:ch.get(s.channelId||0)||acq.get(s.acquisitionChannelId||0),
+      value:[s.sourceCategory,s.channelId||0,s.acquisitionChannelId||0].join(':')})),
+      owners:unassigned?[...owners,{id:0,name:'未分配'}]:owners,
+      counts:Object.fromEntries(counts.map(c=>[c.mainStatus,c._count]))};
+  }
+
+  async list(user: AuthUser, q: CustomerListQuery) {
+    const showAll = q.all === '1' || q.all === 'true';
+    const page = Math.max(1, parseInt(q.page || '1', 10)||1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(q.pageSize || '20', 10)||20));
+    const where = this.customerWhere(user,q);
+    const cursor=q.beforeId||q.afterId;
+    if (cursor && !/^[1-9]\d*$/.test(cursor)) throw new BadRequestException('翻页位置无效');
+    const [[items,total],facets]=await Promise.all([readPage(this.prisma, showAll,
       this.prisma.customer.findMany({
-        where,
-        orderBy: { id: 'desc' },
-        ...(showAll ? {} : { skip: (page - 1) * pageSize, take: pageSize }),
+        where:cursor?{ AND:[where,{id:q.beforeId?{gt:Number(cursor)}:{lt:Number(cursor)}}] }:where,
+        orderBy: { id: q.beforeId?'asc':'desc' },
+        ...(showAll ? {} : { skip: cursor?0:(page - 1) * pageSize, take: pageSize+1 }),
         include: {
           channel: { select: { id: true, name: true, channelType: true } },
           acquisitionChannel: { select: { id: true, name: true } },
@@ -288,13 +343,16 @@ export class CustomersService {
         },
       }),
       () => this.prisma.customer.count({ where }),
-    );
+    ), q.facets==='1'?this.customerFacets(user,q.search):undefined]);
+    const hasMore=!showAll && items.length>pageSize;
+    if (hasMore) items.pop();
+    if (q.beforeId) items.reverse();
     const enriched = items.map((i) => ({
       ...i,
       salesOwners: i.salesMembers.map((member) => member.user),
       ownerName: i.salesMembers.map((member) => member.user.name).join('、') || null,
     }));
-    return { items: enriched, total, page, pageSize };
+    return { items: enriched, total, page, pageSize, hasMore, facets };
   }
 
   async get(user: AuthUser, id: number, includeChanges = true) {
@@ -592,9 +650,13 @@ export class CustomersService {
 
   // ===== 导入 / 导出 =====
 
-  async exportExcel(user: AuthUser): Promise<Buffer> {
+  async countForExport(user:AuthUser, q:CustomerListQuery) {
+    return {total:await this.prisma.customer.count({where:this.customerWhere(user,q)})};
+  }
+
+  async exportExcel(user: AuthUser, q:CustomerListQuery = {}): Promise<Buffer> {
     const customers = await this.prisma.customer.findMany({
-      where: { deletedAt: null, ...customerScopeWhere(user) },
+      where: this.customerWhere(user,q),
       orderBy: { id: 'desc' },
       include: {
         channel: { select: { name: true } },
@@ -602,6 +664,8 @@ export class CustomersService {
         salesMembers: memberInclude,
       },
     });
+    if (q.expectedCount !== undefined && String(customers.length)!==q.expectedCount)
+      throw new ConflictException('客户数量已变化，请重新确认导出范围');
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('客户');
     ws.columns = [

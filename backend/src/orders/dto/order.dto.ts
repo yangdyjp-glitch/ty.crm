@@ -41,6 +41,7 @@ export class ProfileSyncDto {
 export class ProfileLinkDto {
   @IsString() serviceId: string;
   @IsOptional() @IsArray() @ArrayUnique() @IsInt({ each: true }) otherOrderIds?: number[];
+  @IsOptional() @IsString() expected?: string;
 }
 
 export class UpdateOrderDto {
