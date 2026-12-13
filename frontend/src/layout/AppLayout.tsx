@@ -1,3 +1,4 @@
+import { Density } from '../components/Density'
 import { Layout, Menu } from 'antd'
 import { useEffect, useState } from 'react'
 import type { MenuProps } from 'antd'
@@ -109,7 +110,7 @@ export default function AppLayout() {
       </Layout.Sider>
       <Layout>
         <ImpersonationBanner />
-        <header className="ty-topbar"><div className="ty-crumb"><HomeOutlined /><span>集团工作台</span><RightOutlined /><span>CRM</span><RightOutlined /><strong>{isDetail ? (loc.pathname.startsWith('/orders/') ? '订单详情' : '客户详情') : loc.pathname === '/customers' ? '客户列表' : current?.cn || '仪表盘'}</strong></div><span className="ty-day"><CalendarOutlined />{new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}</span></header>
+        <header className="ty-topbar"><div className="ty-crumb"><HomeOutlined /><span>集团工作台</span><RightOutlined /><span>CRM</span><RightOutlined /><strong>{isDetail ? (loc.pathname.startsWith('/orders/') ? '订单详情' : '客户详情') : loc.pathname === '/customers' ? '客户列表' : current?.cn || '仪表盘'}</strong></div>{user && <Density key={user.id} account={user.id} />}<span className="ty-day"><CalendarOutlined />{new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}</span></header>
         <Layout.Content className={loc.pathname === '/customers' ? undefined : 'crm-workspace'} style={{ margin: 12, padding: 16, overflow: 'auto' }}>
           <Outlet context={overview} />
         </Layout.Content>

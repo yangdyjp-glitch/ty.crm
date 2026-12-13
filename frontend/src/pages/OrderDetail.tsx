@@ -39,7 +39,7 @@ interface RefundRecord {
   status: string
 }
 
-interface OrderDetails {
+export interface OrderDetails {
   orderNo: string
   signedCustomerName?: string | null
   currency: string

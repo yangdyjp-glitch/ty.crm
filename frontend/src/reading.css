@@ -1,3 +1,4 @@
+@import "./preview.css";
 /* Keep the display face for headings. Use local UI fonts for working text. */
 :root {
   --desk-ui: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Yu Gothic UI", system-ui, sans-serif;

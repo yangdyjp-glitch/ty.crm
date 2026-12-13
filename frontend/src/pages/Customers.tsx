@@ -1,3 +1,7 @@
+import { Facts, Note } from '../components/PreviewFields'
+import { usePreview } from '../components/Preview'
+import { PreviewData } from '../components/PreviewData'
+import type { CustomerDetails } from './CustomerDetail'
 import { useSavedRow } from '../components/useSavedRow'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type CSSProperties } from 'react'
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
@@ -574,6 +578,30 @@ function Directory() {
     [statusCounts],
   )
 
+  const preview = usePreview({
+    heading: '客户详情', rows: data.items, id: row => row.id,
+    revealVirtual: key => table.current?.scrollTo({key, align:'start'}),
+    describe: row => ({
+      title: row.name, subtitle: row.customerNo, badge: CUSTOMER_STATUS_LABEL[row.mainStatus],
+      tabs: [
+        { label: '客户概况', body: <>
+          <Facts values={[
+            ['真实姓名',row.realName], ['意向', row.intentionLevel && INTENTION_LABEL[row.intentionLevel]],
+            ['登记时间',fmtDate(row.discoveredAt ?? row.createdAt)], ['更新',fmtDate(row.updatedAt)],
+            ['来源 / 渠道',sourceChannelLabel(row)], ['销售',row.salesOwners.map(owner => owner.name).join('、') || '未分配'],
+          ]} />
+        </> },
+        { label: '联系与备注', body: <PreviewData<CustomerDetails> key={row.id} url={'/customers/'+row.id+'?view=overview'}>
+          {info => <><Facts values={[
+            ['电话',info.phone],['微信',info.wechat],['邮箱',info.email],
+            ['下次跟进',info.nextFollowUpAt && fmtDate(info.nextFollowUpAt)],
+          ]} /><Note label="备注">{info.remark || '暂无备注'}</Note></>}
+        </PreviewData> },
+      ],
+      action: <button type="button" onClick={() => openCustomer(row.id)}>查看完整资料</button>,
+    }),
+  })
+
   const columns: TableColumnsType<CustomerRow> = [
     { title: '编号', dataIndex: 'customerNo', width: COL.no },
     { title: '时间', dataIndex: 'discoveredAt', width: COL.date, render: (value: unknown, customer) => fmtDate(value ?? customer.createdAt) },
@@ -733,11 +761,13 @@ function Directory() {
           allowClear optionFilterProp="label" popupMatchSelectWidth={196}
           options={Object.entries(CUSTOMER_STATUS_LABEL).map(([value,label])=>({value,label}))}
           value={filters.statuses||[]} onChange={values=>quickFilter('statuses',values)} /></label>
+        {preview.toggle}
         {filtered && <Button type="link" onClick={()=>{setSearch('');setInput('');setFilters({});resetList()}}>清除条件</Button>}
         {hasNewer && <Button loading={more} onClick={()=>void extend(true)}>加载前一批</Button>}
         {failed ? <Button onClick={reload}>重试</Button> :
           <span className="directory-status" role="status">{loading||more?'正在读取…':data.items.length<data.total?'已载入 '+data.items.length+' 位':'列表已更新'}</span>}
         </div>
+        <div {...preview.frame}>
         <Table
         {...scrollTableProps}
         virtual
@@ -756,11 +786,13 @@ function Directory() {
         scroll={{ x: columns.reduce((width, column) => width + Number(column.width), 0), y: bodyHeight }}
         className="customer-list-table"
         rowKey="id"
-        rowClassName={row => feedback.highlight(row.id)}
+        onRow={row => ({tabIndex:0, 'data-peek-key':row.id})}
+        rowClassName={row => [feedback.highlight(row.id),preview.selected(row.id)].join(' ')}
         loading={loading}
         columns={columns}
         dataSource={data.items}
       />
+        {preview.panel}</div>
       {data.hasMore && <Button type="link" loading={more} onClick={()=>void extend()}>加载下一批（已载入 {data.items.length} 位）</Button>}
       </section>
 

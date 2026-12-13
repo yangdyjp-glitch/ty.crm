@@ -1,3 +1,9 @@
+import { Facts, Note } from '../components/PreviewFields'
+import { usePreview } from '../components/Preview'
+import { PreviewData } from '../components/PreviewData'
+import type { OrderDetails } from './OrderDetail'
+import type { TableProps } from 'antd'
+import { PAYMENT_CONFIRM_LABEL, REFUND_STATUS_LABEL } from '../api/types'
 import { useSavedRow } from '../components/useSavedRow'
 import { ListPage } from '../components/PageHeader'
 import { useEffect, useMemo, useState } from 'react'
@@ -122,7 +128,7 @@ const ORDER_COL = {
   money: 112,
   quantity: 72,
   status: 96,
-  action: 180,
+  action: 240,
 } as const
 
 function filterValue(v: unknown) {
@@ -438,7 +444,7 @@ export default function Orders() {
     },
     { title: '签约姓名', width: ORDER_COL.person, render: (_value: unknown, order) => <a onClick={() => nav(`/customers/${order.customer.id}`)}>{order.signedCustomerName ?? order.customer.name}</a> },
     {
-      title: '销售人员',
+      title: '销售人员', key:'owners',
       width: ORDER_COL.sales,
       filters: salesFilters,
       filterSearch: true,
@@ -446,7 +452,7 @@ export default function Orders() {
       render: (_value: unknown, order) => order.salesOwners?.map((owner) => owner.name).join('、') || '未分配',
     },
     {
-      title: '项目',
+      title: '项目', key:'product',
       width: ORDER_COL.project,
       filters: productFilters,
       filterSearch: true,
@@ -482,7 +488,7 @@ export default function Orders() {
       title: '操作',
       width: ORDER_COL.action,
       render: (_value: unknown, order) => (
-        <Space wrap>
+        <Space>
           <ActionBtn tone="view" onClick={() => openOrder(order.id)}>详情</ActionBtn>
           {NOT_STARTED_STATUSES.includes(order.status) && (
             <ActionBtn tone="confirm" disabled={pendingServiceIds.includes(order.id)} onClick={() => act(order.id, 'start-service')}>开始服务</ActionBtn>
@@ -501,19 +507,71 @@ export default function Orders() {
     },
   ]
 
-  const orderTable = (statuses: string[]) => (
-    <Table
-      {...scrollTableProps}
-      className="orders-list-table"
-      rowKey="id"
-      rowClassName={row => feedback.highlight(row.id)}
-      loading={loading}
-      columns={columns(statuses)}
-      dataSource={visibleOrders.filter((order) => statuses.includes(order.status))}
-    />
-  )
-
   const scope = activeTab === 'completed' ? (includeTerminated ? CLOSED_STATUSES : COMPLETED_STATUSES) : ACTIVE_STATUSES
+  type Filters = Parameters<NonNullable<TableProps<OrderRow>['onChange']>>[1]
+  const [columnFilters, setColumnFilters] = useState<Record<string, Filters>>({})
+  const selectedFilters = columnFilters[activeTab] || {}
+  const activeColumns = columns(scope)
+  // Apply the same column predicates as the table when stepping through records.
+  const filteredOrders = visibleOrders.filter(row => scope.includes(row.status) && activeColumns.every(col => {
+    if (!('onFilter' in col) || !col.onFilter) return true
+    const options = selectedFilters[String(col.key ?? ('dataIndex' in col ? col.dataIndex : ''))]
+    return !options?.length || options.some(value => col.onFilter!(value,row))
+  }))
+  const preview = usePreview({
+    heading: '订单详情', rows: filteredOrders, id: row => row.id,
+    describe: row => ({
+      title: row.signedCustomerName ?? row.customer.name,
+      subtitle: row.orderNo + ' · ' + (CURRENCY_LABEL[row.currency] ?? row.currency),
+      badge: ORDER_STATUS_LABEL[row.status],
+      tabs: [
+        { label:'收款概况', body:<>
+          <Facts values={[
+            ['应收',fmtMoney(row.receivableAmount)],['已收',fmtMoney(row.paidAmount)],
+            ['未收',fmtMoney(row.unpaidAmount)],['优惠',fmtMoney(row.discountAmount)],
+            ['销售人员',row.salesOwners?.map(owner=>owner.name).join('、') || '未分配'],['签约日期',fmtDate(row.signedAt)],
+          ]} />
+          <Note label="签约项目">{row.product?.name || '—'} · 数量 {row.quantity ?? 1}</Note>
+        </> },
+        { label:'收退款记录', body:<PreviewData<OrderDetails> key={row.id} url={'/orders/'+row.id}>
+          {info => <>
+            {info.payments?.length || info.refunds?.length ? <div className="peek-log">
+              {info.payments?.map(p => <section key={'p'+p.id}>
+                <small>{p.paymentNo} · {fmtDate(p.confirmedAt || p.createdAt)}</small>
+                <p>收款 {fmtMoney(p.amount)} · {PAYMENT_CONFIRM_LABEL[p.confirmStatus] ?? p.confirmStatus}</p>
+                {p.remark && <p>{p.remark}</p>}
+              </section>)}
+              {info.refunds?.map(r => <section key={'r'+r.id}>
+                <small>{r.refundNo} · {fmtDate(r.completedAt || r.appliedAt || r.createdAt)}</small>
+                <p>退款名义额 {fmtMoney(r.nominalAmount)} · {REFUND_STATUS_LABEL[r.status] ?? r.status}</p>
+              </section>)}
+            </div> : '暂无收退款记录'}
+            <Note label="订单备注">{info.remark || '暂无备注'}</Note>
+          </>}
+        </PreviewData> },
+      ],
+      action: <button type="button" onClick={() => openOrder(row.id)}>查看完整订单</button>,
+    }),
+  })
+  const orderTable = (statuses: string[]) => {
+    const active = statuses === scope
+    const group = statuses === ACTIVE_STATUSES ? 'active' : 'completed'
+    return <div {...(active ? preview.frame : {})}>
+      <Table<OrderRow>
+        {...scrollTableProps}
+        className="orders-list-table"
+        rowKey="id"
+        onRow={row => ({tabIndex:0, 'data-peek-key':row.id})}
+        onChange={(_,filters) => setColumnFilters(prev => ({...prev,[group]:filters}))}
+        rowClassName={row => [feedback.highlight(row.id),preview.selected(row.id)].join(' ')}
+        loading={loading}
+        columns={columns(statuses)}
+        dataSource={visibleOrders.filter(order => statuses.includes(order.status))}
+      />
+      {active && preview.panel}
+    </div>
+  }
+
   return (
     <ListPage title="订单 / 签约" count={loading ? null : visibleOrders.filter(o => scope.includes(o.status)).length + ' 单'}
       scope={activeTab === 'completed' ? '已完成服务' : '未开始／服务中'}
@@ -522,7 +580,7 @@ export default function Orders() {
       <Tabs
         activeKey={activeTab}
         onChange={(key) => setListParams(key === 'completed' ? { tab: 'completed' } : {})}
-        tabBarExtraContent={<CustomerSearch value={search} onChange={setSearch} />}
+        tabBarExtraContent={<Space>{preview.toggle}<CustomerSearch value={search} onChange={setSearch} /></Space>}
         items={[
           { key: 'active', label: '未开始／服务中', children: orderTable(ACTIVE_STATUSES) },
           {

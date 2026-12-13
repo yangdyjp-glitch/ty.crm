@@ -30,7 +30,7 @@
 .crm .customer-directory .ty-customers-tools :is(.ant-select-placeholder,.ant-select-selection-placeholder) { color: #526575; }
 .crm .customer-directory .ty-customers-tools .ant-input-search { margin: 0; flex: 0 1 302px; }
 .crm .customer-directory .customer-list-table .ant-table-row .ant-table-cell {
-  padding: 10px 11px !important;
+  padding: calc((var(--ty-row) - 27px) / 2) 11px !important;
   font-family: "Microsoft YaHei","PingFang SC","Yu Gothic UI",sans-serif;
   overflow-wrap: anywhere;
 }
