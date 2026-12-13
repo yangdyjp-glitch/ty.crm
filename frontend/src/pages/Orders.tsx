@@ -192,6 +192,8 @@ export default function Orders() {
   const [form] = Form.useForm<OrderFormValues>()
   const [modal, modalContext] = Modal.useModal()
   const [customers, setCustomers] = useState<OrderCustomer[]>([])
+  const [lookup,setLookup]=useState('')
+  const [searching,setSearching]=useState(false)
   const [products, setProducts] = useState<ProductOption[]>([])
   const productId = Form.useWatch('productId', form)
   const teachingOrder = products.find(p => p.id === productId)?.category === '授课'
@@ -235,15 +237,29 @@ export default function Orders() {
     }
   }, [reloadKey])
 
+  useEffect(()=>{
+    if(!open) return
+    const ctrl=new AbortController()
+    const timer=setTimeout(async()=>{
+      setSearching(true)
+      try {
+        const {data}=await client.get<CustomerListResponse>('/customers',{params:{search:lookup.trim()||undefined,pageSize:30},signal:ctrl.signal,noCache:true})
+        if (!ctrl.signal.aborted) setCustomers(prev=>{
+          const chosen=prev.find(c=>c.id===form.getFieldValue("customerId"))
+          return chosen&&!data.items.some(c=>c.id===chosen.id)?[chosen,...data.items]:data.items
+        })
+      } catch (err) { if(!ctrl.signal.aborted) message.error(apiErrorMessage(err,"读取客户失败")) }
+      finally {if(!ctrl.signal.aborted)setSearching(false)}
+    },lookup?200:0)
+    return ()=>{clearTimeout(timer);ctrl.abort()}
+  },[form,open,lookup])
+
   const openCreate = async () => {
     form.resetFields()
     form.setFieldsValue({ currency: 'JPY', quantity: 1, signedAt: todayDate(), firstPaymentPaidAt: todayDate() })
-    const [cs, productOptions] = await Promise.all([
-      client.get<CustomerListResponse>('/customers', { params: { all: 1 }, noCache: true }),
-      loadProducts().catch(() => []),
-    ])
-    setCustomers(cs.data.items)
-    setProducts(productOptions)
+    setLookup('')
+    setCustomers([])
+    setProducts(await loadProducts().catch(()=>[]))
     setOpen(true)
   }
 
@@ -258,10 +274,10 @@ export default function Orders() {
 
   const submit = async () => {
     const v = await form.validateFields()
+    const customer = customers.find(c=>c.id===v.customerId)
+    if(!customer){message.error('请重新选择客户');return}
     setSubmitting(true)
     try {
-      const customer = customers.find((c) => c.id === v.customerId)
-      if (!customer) { message.error('请重新选择客户'); return }
       const expectedRealName = customer.realName ?? customer.name
       const signedCustomerName = v.signedCustomerName.trim()
       if (signedCustomerName !== expectedRealName && !await modal.confirm({
@@ -283,7 +299,7 @@ export default function Orders() {
       message.error(apiErrorMessage(error, '创建失败'))
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         try {
-          const { data } = await client.get<CustomerListResponse>('/customers', { params: { all: 1 }, noCache: true })
+          const { data } = await client.get<CustomerListResponse>('/customers', { params: { search: customer.customerNo, pageSize:30 }, noCache: true })
           setCustomers(data.items)
           const latest = data.items.find((c) => c.id === v.customerId)
           form.setFieldsValue({ customerId: latest?.id, signedCustomerName: latest?.realName ?? latest?.name })
@@ -484,9 +500,10 @@ export default function Orders() {
           <Form.Item name="customerId" label="客户" rules={[{ required: true }]}>
             <Select
               showSearch
-              optionFilterProp="label"
+              filterOption={false} loading={searching} onSearch={setLookup} placeholder="输入客户姓名或编号查找"
               options={customers.map((c) => ({ value: c.id, label: [c.name, c.realName !== c.name && c.realName, c.customerNo].filter(Boolean).join(' · ') }))}
               onChange={(id) => {
+                setLookup('')
                 const c = customers.find((item) => item.id === id)
                 form.setFieldValue('signedCustomerName', c?.realName ?? c?.name)
               }}

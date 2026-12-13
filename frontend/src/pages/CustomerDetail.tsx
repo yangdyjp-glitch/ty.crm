@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Button,
@@ -177,6 +177,7 @@ export default function CustomerDetail() {
   const customerId = id ?? ''
   const overview = useOutletContext<CustomerOverviewRequests>()
   const { state } = useLocation()
+  const navigate=useNavigate()
   const ticket: unknown = state?.customerOverviewTicket
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
@@ -328,6 +329,7 @@ export default function CustomerDetail() {
       <Card
         title={
           <Space wrap>
+            {state?.fromDirectory && <Button size="small" onClick={()=>navigate(-1)}>返回客户列表</Button>}
             {c.name}
             <Tag style={CUSTOMER_STATUS_STYLE[c.mainStatus]}>{CUSTOMER_STATUS_LABEL[c.mainStatus]}</Tag>
             {c.intentionLevel && <Tag color="purple">{INTENTION_LABEL[c.intentionLevel]}</Tag>}

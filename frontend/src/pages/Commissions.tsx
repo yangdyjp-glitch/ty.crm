@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, Select, Space, Table, Tabs, Tag, message } from 'antd'
 import client from '../api/client'
@@ -129,10 +130,16 @@ function uniqueFilters<T>(rows: T[], getValue: (row: T) => unknown, getText: (ro
 }
 
 export default function Commissions() {
-  const [activeTab, setActiveTab] = useState('cash')
+  const location=useLocation()
+  const pending=new URLSearchParams(location.search).get('tab')==='pending'
+  return <CommissionList key={location.key} pending={pending} />
+}
+
+function CommissionList({pending}:{pending:boolean}) {
+  const [activeTab, setActiveTab] = useState(pending?'settlement':'cash')
   const [search, setSearch] = useState('')
   const [data, setData] = useState<ListResponse<CommissionRow>>({ items: [], total: 0 })
-  const [status, setStatus] = useState<string>()
+  const [status, setStatus] = useState<string|undefined>(pending?'PENDING_REVIEW':undefined)
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
   const [cashData, setCashData] = useState<ListResponse<CashAccountRow>>({ items: [], total: 0 })

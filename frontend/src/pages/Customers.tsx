@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { useNavigate, useOutletContext } from 'react-router-dom'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type CSSProperties } from 'react'
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import axios from 'axios'
 import {
-  Button,
+  Button, Dropdown,
   Alert,
   Form,
   Input,
@@ -70,6 +70,12 @@ interface CustomerRow {
 interface CustomerListResponse {
   items: CustomerRow[]
   total: number
+  hasMore?: boolean
+  facets?: {
+    sources: {category:SourceCategory;name?:string;value:string}[]
+    owners: NamedOption[]
+    counts: Record<string,number>
+  }
 }
 
 interface NamedOption {
@@ -157,34 +163,65 @@ function sourceChannelLabel(r: CustomerRow) {
   return `${SOURCE_LABEL[r.sourceCategory] || ''}${channelName ? '：' + channelName : ''}` || '—'
 }
 
-function uniqueFilters<Row>(
-  rows: Row[],
-  getLabel: (row: Row) => string,
-  getValue: (row: Row) => string = getLabel,
-) {
-  const seen = new Map<string, string>()
-  rows.forEach((row) => {
-    const label = getLabel(row) || '—'
-    const value = getValue(row) || label
-    if (!seen.has(value)) seen.set(value, label)
-  })
-  return Array.from(seen.entries())
-    .sort(([, a], [, b]) => a.localeCompare(b, 'zh-CN'))
-    .map(([value, label]) => ({ text: label, value }))
+type Filters = Partial<Record<'sources'|'statuses'|'intentions'|'sales',string[]>>
+type Position = { first:number; afterId?: number; focus?:number; offset:number }
+type SavedList = { search:string; filters:Filters; position:Position }
+// History belongs to the current authenticated object. Never persist customer rows or searches.
+const returnToList = new WeakMap<object,Map<string,SavedList>>()
+const batchSize=60
+function queryParams(search:string, filters: Filters) {
+  const params:Record<string,string>={}
+  if (search) params.search=search
+  for (const [field,values] of Object.entries(filters)) if (values?.length) params[field]=values.join(',')
+  return params
 }
 
 export default function Customers() {
   const { user } = useAuth()
+  const { key } = useLocation()
+  return <Directory key={[key,user?.id,user?.role,user?.impersonator?.id].join('/')} />
+}
+
+function Directory() {
+  const { user } = useAuth()
+  const { key } = useLocation()
   const nav = useNavigate()
   const overview = useOutletContext<CustomerOverviewRequests>()
-  const openCustomer = (id: number) => {
-    const customerOverviewTicket = overview.start(String(id))
-    nav(`/customers/${id}`, { state: { customerOverviewTicket } })
-  }
+  const [saved] = useState(()=>user && returnToList.get(user)?.get(key))
   const [data, setData] = useState<CustomerListResponse>({ items: [], total: 0 })
   const [loading, setLoading] = useState(true)
-  const [search, setSearch] = useState('')
+  const [more,setMore]=useState(false)
+  const [failed,setFailed]=useState(false)
+  const [search,setSearch] = useState(saved?.search || '')
+  const [input,setInput] = useState(search)
+  const [filters,setFilters]=useState<Filters>(saved?.filters || {})
   const [reloadKey, setReloadKey] = useState(0)
+  const params=useMemo(()=>queryParams(search,filters),[search,filters])
+  const table=useRef<ComponentRef<typeof Table>>(null)
+  const next=useRef<AbortController | null>(null)
+  const position=useRef<Position|undefined>(saved?.position)
+  const [hasNewer,setHasNewer]=useState(false)
+  const readPosition = (focus?:number):Position|undefined => {
+    const holder=table.current?.nativeElement.querySelector('.ant-table-tbody-virtual-holder')
+    if (!holder) return
+    const top=holder.getBoundingClientRect().top
+    const first=Array.from(holder.querySelectorAll<HTMLElement>('[data-row-key]')).find(el=>el.getBoundingClientRect().bottom>top+1)
+    if (!first) return
+    const id=Number(first.dataset.rowKey), at=data.items.findIndex(row=>row.id===id)
+    const afterId=at>12?data.items[at-13].id:hasNewer?data.items[0].id+1:undefined
+    return {first:id,afterId,focus,offset:Math.max(0,Math.round(top-first.getBoundingClientRect().top))}
+  }
+  const openCustomer = (id: number) => {
+    if(user) {
+      const cache=returnToList.get(user) || new Map<string,SavedList>()
+      const pos=readPosition(id) || {first:id,focus:id,offset:0}
+      cache.set(key,{search,filters,position:pos})
+      if (cache.size>12) cache.delete(cache.keys().next().value!)
+      returnToList.set(user,cache)
+    }
+    const customerOverviewTicket = overview.start(String(id))
+    nav(`/customers/${id}`, { state: { customerOverviewTicket,fromDirectory:true } })
+  }
   const [modalOpen, setModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [assignTarget, setAssignTarget] = useState<CustomerRow | null>(null)
@@ -228,36 +265,97 @@ export default function Customers() {
   const canEditCustomerName = user?.role === 'BUSINESS_SUPERVISOR' || user?.role === 'ADMIN'
 
   const reload = () => {
+    position.current = readPosition()
     setLoading(true)
-    setReloadKey((key) => key + 1)
+    setReloadKey(key=>key+1)
+  }
+  const resetList = () => {
+    position.current=undefined
+    setLoading(true)
+    setReloadKey(key=>key+1)
   }
 
-  useEffect(() => {
-    const controller = new AbortController()
-    let active = true
-    client
-      .get<CustomerListResponse>('/customers', {
-        params: { all: 1, search: search || undefined },
-        noCache: true,
-        signal: controller.signal,
-      })
-      .then((response) => {
-        if (active) setData({ ...response.data, items: response.data.items.map((customer) => ({
-          ...customer,
-          salesOwners: customer.salesOwners ?? (customer.ownerUserId ? [{ id: customer.ownerUserId, name: customer.ownerName || '负责销售' }] : []),
-        })) })
-      })
-      .catch((error: unknown) => {
-        if (active) message.error(apiErrorMessage(error, '客户数据加载失败'))
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
-      controller.abort()
+  const load = useCallback(async (signal:AbortSignal, extra:Record<string,number>) => {
+    const {data:r}=await client.get<CustomerListResponse>('/customers',{
+      params:{...params,pageSize:batchSize,...extra},noCache:true,signal,
+    })
+    return {...r,items:r.items.map(customer=>({...customer,salesOwners:customer.salesOwners ??
+      (customer.ownerUserId ? [{id:customer.ownerUserId,name:customer.ownerName||'负责销售'}] : [])}))}
+  },[params])
+  // Run only once the new virtual list has committed. Dynamic row heights can
+  // change again when the virtualizer measures the rows around the anchor.
+  const pendingPosition=useRef<Position | 'start' | null>(null)
+  useLayoutEffect(()=>{
+    const pos=pendingPosition.current
+    pendingPosition.current=null
+    if (!pos) return
+    if (pos==='start') {table.current?.scrollTo({top:0});return}
+    const match=data.items.find(r=>r.id===pos.first) || data.items.find(r=>r.id<pos.first) || data.items.at(-1)
+    const focus=pos.focus && data.items.find(r=>r.id===pos.focus)
+    if (pos.focus && !focus) message.info('客户已变更或不再符合当前筛选，已返回相邻位置')
+    if (!match) return
+    let frame=0, tries=0, stable=0
+    const locate=()=>{
+      const holder=table.current?.nativeElement.querySelector('.ant-table-tbody-virtual-holder')
+      const row=holder?.querySelector<HTMLElement>('[data-row-key="'+match.id+'"]')
+      const offset=match.id===pos.first ? Math.min(pos.offset,(row?.offsetHeight||999)-2) : 0
+      if (row && holder && Math.abs(row.getBoundingClientRect().top-holder.getBoundingClientRect().top+offset)<1.5) {
+        stable++
+      } else {
+        stable=0
+        table.current?.scrollTo({key:match.id,align:'start',offset:-offset})
+      }
+      if (++tries<10 && stable<2) frame=requestAnimationFrame(locate)
+      else if(pos.focus) holder?.querySelector<HTMLElement>('[data-row-key="'+(focus||match).id+'"] .customer-name-link')?.focus({preventScroll:true})
     }
-  }, [reloadKey, search])
+    frame=requestAnimationFrame(locate)
+    return ()=>cancelAnimationFrame(frame)
+  },[data.items])
+  useEffect(() => {
+    const controller = new AbortController(), signal=controller.signal
+    const pos=position.current
+    const initial = async () => {
+      let r=await load(signal,{facets:1,...(pos?.afterId?{afterId:pos.afterId}:{})})
+      const newer=!!pos?.afterId && r.items.length>0 && r.total>r.items.length
+      if (pos?.afterId && !r.items.length && r.total) r=await load(signal,{facets:1})
+      if(signal.aborted) return
+      setMore(false);setFailed(false)
+      pendingPosition.current=pos||'start'
+      setHasNewer(newer);setData(r);position.current=undefined
+    }
+    void initial().catch(error=>{
+      if (!signal.aborted) {setMore(false);setFailed(true);setHasNewer(false);setData({items:[],total:0});message.error(apiErrorMessage(error,'客户数据加载失败'))}
+    }).finally(()=>{if (!signal.aborted) setLoading(false)})
+    return ()=>{controller.abort();next.current?.abort();next.current=null}
+  }, [reloadKey,load])
+  const extend = async (up=false) => {
+    if (loading || next.current || !data.items.length || !(up?hasNewer:data.hasMore)) return
+    const controller=next.current=new AbortController(), signal=controller.signal
+    setMore(true)
+    try {
+      const chunk=await load(signal,up?{beforeId:data.items[0].id}:{afterId:data.items.at(-1)!.id})
+      if(signal.aborted) return
+      const pos=up?readPosition():undefined
+      const rows=up?[...chunk.items,...data.items]:[...data.items,...chunk.items]
+      setData({...data,total:chunk.total,items:rows,hasMore:up?data.hasMore:chunk.hasMore})
+      if(up){setHasNewer(!!chunk.hasMore);if(pos) pendingPosition.current=pos}
+    } catch(error) {
+      if(!signal.aborted)message.error(apiErrorMessage(error,'读取下一批客户失败，请重试'))
+    } finally { if(next.current===controller){next.current=null;setMore(false)} }
+  }
+  const exportCustomers = async (all=false) => {
+    const scope=all?{}:params
+    try {
+      const {data:{total}}=await client.get<{total:number}>('/customers/export-count',{params:scope,noCache:true})
+      if(!total){message.info('当前范围没有可导出的客户');return}
+      Modal.confirm({title:all?'导出全部可见客户':'导出当前结果',content:
+        (all?'将忽略搜索和筛选，导出权限内全部 ':'按已提交搜索和筛选导出 ')+total+' 位客户，包含联系方式。',okText:'确认导出',
+        onOk:async()=>{
+          try {await downloadFile('/customers/export?'+new URLSearchParams({...scope,expectedCount:String(total)}),'客户.xlsx')}
+          catch {message.error('导出失败或数量已变化，请刷新后重新确认');reload()}
+        }})
+    } catch (error) {message.error(apiErrorMessage(error,'无法核对导出数量'))}
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -448,30 +546,19 @@ export default function Customers() {
     }
   }
 
-  const sourceFilters = useMemo(() => uniqueFilters(data.items, sourceChannelLabel), [data.items])
-  const ownerFilters = useMemo(
-    () =>
-      uniqueFilters(
-        data.items.flatMap((r) => r.salesOwners.length ? r.salesOwners : [{ id: 0, name: '未分配' }]),
-        (owner) => owner.name,
-        (owner) => owner.id ? String(owner.id) : UNASSIGNED_FILTER,
-      ),
-    [data.items],
-  )
-  const statusCounts = useMemo(() => {
-    const counts: Record<string, number> = Object.fromEntries(Object.keys(CUSTOMER_STATUS_LABEL).map((status) => [status, 0]))
-    data.items.forEach((row) => {
-      if (row.mainStatus in counts) counts[row.mainStatus] += 1
-    })
-    return counts
-  }, [data.items])
+  const sourceFilters = (data.facets?.sources||[]).map(s=>({
+    value:s.value,text:SOURCE_LABEL[s.category]+(s.name?'：'+s.name:'')
+  })).sort((a,b)=>a.text.localeCompare(b.text,'zh-CN'))
+  const ownerFilters = (data.facets?.owners||[]).map(o=>({text:o.name,value:o.id?String(o.id):UNASSIGNED_FILTER}))
+    .sort((a,b)=>a.text.localeCompare(b.text,'zh-CN'))
+  const statusCounts = data.facets?.counts
   const statusFilters = useMemo(
     () => Object.entries(CUSTOMER_STATUS_LABEL).map(([value, label]) => ({
       value,
       text: (
         <span className="customer-status-filter-option" style={customerStatusCssVars(value)}>
           <span>{label}</span>
-          <span className="customer-status-filter-count">{statusCounts[value]}</span>
+          <span className="customer-status-filter-count">{statusCounts?.[value] ?? 0}</span>
         </span>
       ),
     })),
@@ -481,13 +568,13 @@ export default function Customers() {
   const columns: TableColumnsType<CustomerRow> = [
     { title: '编号', dataIndex: 'customerNo', width: COL.no },
     { title: '时间', dataIndex: 'discoveredAt', width: COL.date, render: (value: unknown, customer) => fmtDate(value ?? customer.createdAt) },
-    { title: '客户称呼', dataIndex: 'name', width: COL.person, render: (name: string, customer) => <a onClick={() => openCustomer(customer.id)}>{name}{customer.realName && customer.realName !== name && `（${customer.realName}）`}</a> },
+    { title: '客户称呼', dataIndex: 'name', width: COL.person, render: (name: string, customer) => <a className="customer-name-link" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter')openCustomer(customer.id)}} onClick={() => openCustomer(customer.id)}>{name}{customer.realName && customer.realName !== name && `（${customer.realName}）`}</a> },
     {
       title: '来源 / 渠道',
       width: COL.source,
       filters: sourceFilters,
       filterSearch: true,
-      onFilter: (value, customer) => sourceChannelLabel(customer) === value,
+      key:'sources', filteredValue:filters.sources || null,
       render: (_value: unknown, customer) => (
         <a onClick={() => openQuickEdit(customer)}>
           {sourceChannelLabel(customer)}
@@ -499,7 +586,7 @@ export default function Customers() {
       dataIndex: 'mainStatus',
       width: COL.status,
       filters: statusFilters,
-      onFilter: (value, customer) => customer.mainStatus === value,
+      key:'statuses', filteredValue:filters.statuses || null,
       render: (status: string, customer) => (
         <Select
           className="customer-inline-select customer-status-select"
@@ -521,7 +608,7 @@ export default function Customers() {
         ...Object.entries(INTENTION_LABEL).map(([value, label]) => ({ text: label, value })),
         { text: '未填写', value: '__EMPTY__' },
       ],
-      onFilter: (value, customer) => (value === '__EMPTY__' ? !customer.intentionLevel : customer.intentionLevel === value),
+      key:'intentions', filteredValue:filters.intentions || null,
       render: (intention: string | null, customer) => (
         <Select
           className="customer-inline-select"
@@ -542,7 +629,7 @@ export default function Customers() {
       width: COL.status,
       filters: ownerFilters,
       filterSearch: true,
-      onFilter: (value, customer) => value === UNASSIGNED_FILTER ? customer.salesOwners.length === 0 : customer.salesOwners.some((owner) => String(owner.id) === value),
+      key:'sales', filteredValue:filters.sales || null,
       render: (_value: unknown, customer) => {
         const label = customer.salesOwners.length ? <Space size={2} wrap>{customer.salesOwners.map((owner) => <Tag key={owner.id} color="green">{owner.name}</Tag>)}</Space> : <Tag>未分配</Tag>
         return canManageSales ? (
@@ -597,25 +684,39 @@ export default function Customers() {
             <Button icon={<UploadOutlined />}>导入</Button>
           </Upload>
         )}
-        <Button onClick={() => downloadFile('/customers/export', '客户.xlsx')}>导出</Button>
+        <Dropdown.Button disabled={loading || failed} onClick={()=>void exportCustomers()}
+          menu={{items:[{key:"all",label:"导出全部可见客户"}],onClick:()=>void exportCustomers(true)}}>
+          导出当前结果（{data.total}）
+        </Dropdown.Button>
         </div>
       </header>
       <section className="ty-records" aria-label="客户记录">
-        <div className="ty-customers-tools"><div className="ty-list-title"><h2>全部客户</h2></div>
+        <div className="ty-customers-tools"><div className="ty-list-title"><h2>{Object.keys(params).length?'筛选结果':'全部客户'} · {data.total}</h2></div>
+        {hasNewer && <Button loading={more} onClick={()=>void extend(true)}>加载前一批</Button>}
+        {failed && <Button onClick={reload}>重试</Button>}
         <Input.Search
           placeholder="称呼/真实姓名/电话/微信/编号"
           allowClear
-          onSearch={(value) => {
-            setLoading(true)
-            setSearch(value)
-            setReloadKey((key) => key + 1)
-          }}
+          value={input} onChange={e=>setInput(e.target.value)}
+          onSearch={value=>{setSearch(value.trim());resetList()}}
           style={{ width: 240 }}
         />
         </div>
         <Table
         {...scrollTableProps}
         virtual
+        ref={table}
+        onChange={(_,values)=>{
+          const selected:Filters={}
+          for(const k of ['sources','statuses','intentions','sales'] as const)
+            if(values[k]?.length) selected[k]=values[k]!.map(String)
+          setFilters(selected);resetList()
+        }}
+        onScroll={event=>{
+          const el=event.currentTarget
+          if (el.scrollHeight-el.scrollTop-el.clientHeight<280) void extend()
+          else if(el.scrollTop<60 && hasNewer) void extend(true)
+        }}
         scroll={{ x: columns.reduce((width, column) => width + Number(column.width), 0), y: bodyHeight }}
         className="customer-list-table"
         rowKey="id"
@@ -623,6 +724,7 @@ export default function Customers() {
         columns={columns}
         dataSource={data.items}
       />
+      {data.hasMore && <Button type="link" loading={more} onClick={()=>void extend()}>加载下一批（已载入 {data.items.length} 位）</Button>}
       </section>
 
       <Modal title="新增客户" open={modalOpen} onCancel={() => setModalOpen(false)} onOk={() => submitCreate()} confirmLoading={submitting} okText={submitting ? '处理中…' : '确定'} maskClosable={false} cancelButtonProps={{ disabled: submitting }} destroyOnClose>

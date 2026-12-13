@@ -18,9 +18,16 @@ type Service = { serviceId: string; studentName: string; serviceType: string; pr
 type TeachingBalance =
   | { status: 'ready'; signedMinutes: number; openingMinutes: number; usedMinutes: number; remainingMinutes: number }
   | { status: 'pending'; reason: string }
-type Group = { orderNo: string; product: string; enabled: boolean; services: Service[]; teachingBalance?: TeachingBalance; signedTeachingUnits?: number }
-type Candidate = { serviceId: string; studentName: string; project: string; phase: string; firstMonth?: string; channel?: string }
+type Group = { orderNo: string; product: string; enabled: boolean; orderStatus?: string; linkedCount?: number; services: Service[]; teachingBalance?: TeachingBalance; signedTeachingUnits?: number }
+type Candidate = { serviceId: string; studentName: string; project: string; phase: string; firstMonth?: string; channel?: string; teacherName?:string; goal?:string; linkedCount?:number; revision?:string }
 type Detail = Group & { candidates: Candidate[]; signedName: string; signing?: {channel:string;signedDay:string}; relatedOrders: {id:number;orderNo:string;product:string}[] }
+function linkLabel(g: Group) {
+  if (!g.enabled) return "未开启同步"
+  if (g.orderStatus==="REFUNDED") return "已退款"
+  if (g.orderStatus==="CANCELLED") return "已取消"
+  if ((g.linkedCount||0)>g.services.length) return "关联服务不可见 · 需核对"
+  return g.services.length>1 ? "已关联多项服务" : g.services.length ? "已关联" : "已开启 · 待关联"
+}
 function useRefreshingData<T>(load: () => Promise<T>) {
   const [data,setData] = useState<T>(), [error,setError] = useState('')
   const requests = useRef({ sequence: 0 })
@@ -30,7 +37,7 @@ function useRefreshingData<T>(load: () => Promise<T>) {
       const value = await load()
       if (state.sequence === n) { setData(value); setError('') }
     } catch(e) {
-      if (state.sequence === n) setError(apiErrorMessage(e,'读取服务反馈失败'))
+      if (state.sequence === n) { setData(undefined); setError(apiErrorMessage(e,'读取服务反馈失败')) }
     }
   }, [load])
   useEffect(() => {
@@ -119,6 +126,9 @@ function ServiceFeedback({ group }: { group: Group }) {
   })}</>
 }
 export function OrderProfile({ id }: { id: number }) {
+  return <ProfilePanel key={id} id={id} />
+}
+function ProfilePanel({ id }: { id:number }) {
   const { user } = useAuth()
   const path = '/orders/' + id
   const {data,error,refresh} = useFeedback<Detail>(path+'/profile')
@@ -133,25 +143,38 @@ export function OrderProfile({ id }: { id: number }) {
     finally { lock.current = false; setBusy(false) }
   }
   const candidates = data?.candidates.filter(c=>!data.services.some(s=>s.serviceId===c.serviceId)) || []
+  const label = (c:Candidate) => {
+    const suffix=c.serviceId.slice(-8)
+    return [c.studentName,c.project,c.phase,c.channel||"机构待补",c.goal||c.firstMonth,"教务 "+(c.teacherName||"待补"),
+      "#"+(candidates.some(o=>o.serviceId!==c.serviceId&&o.serviceId.endsWith(suffix))?c.serviceId:suffix),
+      "关联同步订单 "+(c.linkedCount||0)+" 份"].filter(Boolean).join(" · ")
+  }
+  const choice = candidates.find(c=>c.serviceId===selected)
+  const expired = data?.orderStatus==='REFUNDED' || data?.orderStatus==='CANCELLED'
+  const [revision, setRevision] = useState<string>()
   return <Card title="S Profile 服务反馈" style={{marginBottom:16}}>
     {error && <Alert type="error" message={error} action={<Button size="small" onClick={refresh}>重试</Button>} />}
     {!data && !error && <Spin />}
     {data && <><Space wrap><label htmlFor="profile-sync-switch">同步到 S Profile</label>
-      <Switch id="profile-sync-switch" checked={data.enabled} loading={busy} onChange={enabled =>
+      <Switch id="profile-sync-switch" checked={data.enabled} loading={busy} disabled={expired && !data.enabled} onChange={enabled =>
         void mutate(()=>client.patch(path+'/profile-sync',{enabled}))} />
       <Tag color={data.enabled ? data.services.length ? 'green' : 'gold' : undefined}>
-        {data.enabled ? data.services.length ? '已关联' : '已开启 · 待关联' : '未开启'}</Tag><span>签约产品 · {data.product}</span></Space>
+        {linkLabel(data)}</Tag><span>签约产品 · {data.product}</span></Space>
       {data.enabled && <div style={{marginTop:12}}>
         {data.signing && <div style={{marginBottom: 8}}><Space size="large" wrap>
           <span>签约姓名 · {data.signedName}</span><span>签约渠道 · {data.signing.channel || '待补'}</span>
           <span>签约日期 · {data.signing.signedDay}</span></Space></div>}
         <Space wrap>
-        {!!candidates.length && <><Select aria-label="选择同名学生的服务" placeholder="选择对应的 S Profile 服务" value={selected}
-          style={{minWidth:310}} onChange={setSelected} options={candidates.map(c=>({value:c.serviceId,
-          label:[c.studentName,c.project,c.phase,c.channel,c.firstMonth].filter(Boolean).join(' · ')}))} />
+        {!expired && !!candidates.length && <><Select aria-label="选择同名学生的服务" placeholder="选择对应的 S Profile 服务" value={selected}
+          style={{minWidth:310}} onChange={v=>{setSelected(v); setRevision(candidates.find(c=>c.serviceId===v)?.revision)}} options={candidates.map(c=>({value:c.serviceId,
+          label:label(c)}))} />
           {!!data.relatedOrders.length && <Select mode="multiple" aria-label="同一服务适用的其他订单" placeholder="可选 · 同时关联其他组合订单"
             style={{minWidth:260}} value={otherOrderIds} onChange={setOthers} options={data.relatedOrders.map(o=>({value:o.id,label:o.orderNo+' · '+o.product}))} />}
-          <Button disabled={!selected || busy} onClick={()=>void mutate(()=>client.post(path+'/profile-links',{serviceId:selected,otherOrderIds}))}>确认关联</Button></>}
+          {choice && <Space wrap><span>订单 {data.orderNo} · {data.signedName} · {data.product} {data.signedTeachingUnits ? data.signedTeachingUnits+" 课时":""}</span>
+            <span>服务 {label(choice)}</span></Space>}
+          {selected && (!choice || choice.revision!==revision) && <span>订单或服务已变更，请重新选择</span>}
+          <Button disabled={!choice || choice.revision!==revision || busy || otherOrderIds.some(i=>!data.relatedOrders.some(o=>o.id===i))}
+            onClick={()=>void mutate(()=>client.post(path+'/profile-links',{serviceId:selected,otherOrderIds,expected:revision}))}>确认关联</Button></>}
         {!error && inPortal && user && !user.impersonator && <ProfileOrderLink key={user.id} crmUserId={user.id}
           orderNo={data.orderNo} linked={data.services.length > 0} />}
       </Space></div>}
@@ -164,5 +187,5 @@ export function CustomerProfile({ id }: { id: string }) {
     {!data && !error && <Spin />}
     {data?.length === 0 && <Empty description="暂无订单服务反馈" />}
     {data?.map(g=><Card key={g.orderNo} size="small" title={g.orderNo+' · '+g.product} style={{marginBottom:12}}>
-      {!g.services.length && <Tag>{g.enabled ? '待关联' : '未开启同步'}</Tag>}<ServiceFeedback group={g} /></Card>)}</>
+      {!g.services.length && <Tag>{linkLabel(g)}</Tag>}<ServiceFeedback group={g} /></Card>)}</>
 }
