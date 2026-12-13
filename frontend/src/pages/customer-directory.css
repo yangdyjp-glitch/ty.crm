@@ -1,0 +1,54 @@
+.crm .customer-directory .ty-crm-pagehead {
+  min-height: 70px;
+  height: auto;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.crm .customer-directory .ty-header-actions { flex-wrap: nowrap; }
+.crm .customer-directory .ty-header-actions > * { flex: none; width: auto; }
+.directory-heading, .directory-actions, .customer-directory .ty-customers-tools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.directory-heading { align-items: baseline; gap: 14px; }
+.directory-heading h1 { margin: 0; font: 700 32px/1.25 var(--serif,serif); color: #192d3a; }
+.directory-heading strong { font: 700 21px Georgia,serif; color: #773453; }
+.directory-heading span,.directory-status { font-size: 14px; color: #526575; }
+.directory-status { margin-inline-start: auto; color: #733052; white-space: nowrap; }
+.crm .customer-directory .ty-customers-tools {
+  min-height: 64px;
+  height: auto;
+  padding: 12px 18px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 10px 15px;
+}
+.customer-directory .ty-customers-tools label { font-weight: 600; color: #43566a; }
+.customer-directory .ty-customers-tools label .ant-select { width: 128px; font-weight: 400; }
+.crm .customer-directory .ty-customers-tools :is(.ant-select-placeholder,.ant-select-selection-placeholder) { color: #526575; }
+.crm .customer-directory .ty-customers-tools .ant-input-search { margin: 0; flex: 0 1 302px; }
+.crm .customer-directory .customer-list-table .ant-table-row .ant-table-cell {
+  padding: 10px 11px !important;
+  font-family: "Microsoft YaHei","PingFang SC","Yu Gothic UI",sans-serif;
+  overflow-wrap: anywhere;
+}
+.crm .customer-directory .customer-list-table .ant-table-row .ant-table-cell:is(:nth-child(5),:nth-child(6),:nth-child(7)) {
+  padding-inline: 6px !important;
+}
+.crm .customer-directory .customer-list-table .ant-tag { margin-inline-end: 1px !important; }
+.crm .customer-directory .customer-status-select .ant-select-selection-item {
+  font-size: 12px !important;
+  padding-inline-end: 5px !important;
+}
+.customer-directory .directory-actions { white-space: nowrap; gap: 7px; }
+.crm .customer-directory .directory-actions .act-btn { padding-inline: 7px !important; }
+.crm .customer-directory .directory-actions .act-view { color: #733052 !important; border-color: #decbd3 !important; }
+.crm .customer-directory .directory-actions .act-edit { color: #40566b !important; }
+.customer-directory .directory-actions .ant-btn-icon-only { color: #593248; }
+.customer-directory :is(button,a):focus-visible { outline: 2px solid #8b486c; outline-offset: 2px; }
+@media (max-width: 1250px) {
+  .crm .customer-directory .ty-customers-tools { gap: 8px; padding-inline: 10px; }
+  .crm .customer-directory .ty-customers-tools .ant-input-search { flex-basis: 245px; }
+}

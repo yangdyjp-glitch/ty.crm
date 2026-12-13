@@ -16,9 +16,10 @@ import {
   message,
 } from 'antd'
 import type { TableColumnsType } from 'antd'
-import { UploadOutlined } from '@ant-design/icons'
-import { ActionBtn, DeleteBtn } from '../components/Actions'
-import { COL, scrollTableProps } from '../components/tableLayout'
+import { EllipsisOutlined, UploadOutlined } from '@ant-design/icons'
+import { ActionBtn } from '../components/Actions'
+import { scrollTableProps } from '../components/tableLayout'
+import './customer-directory.css'
 import client, { downloadFile } from '../api/client'
 import type { CustomerOverviewRequests } from '../api/customerOverview'
 import { apiErrorMessage } from '../api/errors'
@@ -142,7 +143,8 @@ interface ImportSummary {
 }
 
 const UNASSIGNED_FILTER = '__UNASSIGNED__'
-const listBodyHeight = () => Math.max(160, window.innerHeight - 320)
+const listBodyHeight = () => Math.max(160, window.innerHeight - 287)
+const COL = {no:102,date:108,person:134,source:164,status:128,action:166} as const
 const customerStatusCssVars = (status: string) => {
   const style = CUSTOMER_STATUS_STYLE[status]
   return {
@@ -603,7 +605,7 @@ function Directory() {
     {
       title: '意向',
       dataIndex: 'intentionLevel',
-      width: COL.status,
+      width: 110,
       filters: [
         ...Object.entries(INTENTION_LABEL).map(([value, label]) => ({ text: label, value })),
         { text: '未填写', value: '__EMPTY__' },
@@ -626,7 +628,7 @@ function Directory() {
     },
     {
       title: '分配',
-      width: COL.status,
+      width: 126,
       filters: ownerFilters,
       filterSearch: true,
       key:'sales', filteredValue:filters.sales || null,
@@ -643,20 +645,35 @@ function Directory() {
       title: '操作',
       width: COL.action,
       render: (_value: unknown, customer) => (
-        <Space wrap>
+        <div className="directory-actions">
           <ActionBtn tone="view" onClick={() => openCustomer(customer.id)}>详情</ActionBtn>
           {canCreate && <ActionBtn tone="edit" onClick={() => openQuickEdit(customer)}>修改</ActionBtn>}
-          {user?.role === 'ADMIN' && <DeleteBtn onConfirm={() => doDelete(customer.id)} />}
-        </Space>
+          {user?.role === 'ADMIN' && <Dropdown trigger={['click']} placement="bottomRight"
+            menu={{items:[{key:'delete',label:'删除客户',danger:true}],onClick:()=>Modal.confirm({
+              title:'确认删除客户？', content:customer.customerNo+' · '+customer.name+'，此操作不可撤销。',
+              okText:'删除',cancelText:'取消',okButtonProps:{danger:true},onOk:()=>doDelete(customer.id)
+            })}}>
+            <Button size="small" type="text" aria-label={customer.customerNo+' 更多操作'} icon={<EllipsisOutlined />} />
+          </Dropdown>}
+        </div>
       ),
     },
   ]
 
+  const quickFilter = (field:'sales'|'statuses',values:string[]) => {
+    setFilters(prev=>({...prev,[field]:values}))
+    resetList()
+  }
+  const filtered=Object.keys(params).length>0
   return (
-    <div>
-      <header className="ty-crm-pagehead"><div className="ty-heading-text"><h1>客户列表</h1><p className="ty-subtitle"><span lang="en">Customer directory</span><span>客户与线索管理</span></p></div>
+    <div className="customer-directory">
+      <header className="ty-crm-pagehead">
+        <div className="directory-heading">
+          <h1>客户列表</h1>
+          <strong>{loading?'…':failed?'—':data.total+' 位'}</strong>
+          <span>{filtered?'当前筛选结果':'全部可见客户'}</span>
+        </div>
         <div className="ty-header-actions">
-        {canCreate && <Button type="primary" onClick={openCreate}>新增客户</Button>}
         {canManageSales && (
           <Upload
             accept=".xlsx"
@@ -688,19 +705,31 @@ function Directory() {
           menu={{items:[{key:"all",label:"导出全部可见客户"}],onClick:()=>void exportCustomers(true)}}>
           导出当前结果（{data.total}）
         </Dropdown.Button>
+        {canCreate && <Button type="primary" onClick={openCreate}>新增客户</Button>}
         </div>
       </header>
       <section className="ty-records" aria-label="客户记录">
-        <div className="ty-customers-tools"><div className="ty-list-title"><h2>{Object.keys(params).length?'筛选结果':'全部客户'} · {data.total}</h2></div>
-        {hasNewer && <Button loading={more} onClick={()=>void extend(true)}>加载前一批</Button>}
-        {failed && <Button onClick={reload}>重试</Button>}
+        <div className="ty-customers-tools">
         <Input.Search
+          aria-label="搜索客户"
           placeholder="称呼/真实姓名/电话/微信/编号"
           allowClear
           value={input} onChange={e=>setInput(e.target.value)}
           onSearch={value=>{setSearch(value.trim());resetList()}}
-          style={{ width: 240 }}
+          style={{ width: 302 }}
         />
+        <label>销售<Select aria-label="按负责销售筛选" mode="multiple" maxTagCount="responsive" placeholder="全部"
+          allowClear showSearch optionFilterProp="label" popupMatchSelectWidth={220}
+          options={ownerFilters.map(o=>({label:o.text,value:o.value}))} value={filters.sales||[]}
+          onChange={values=>quickFilter('sales',values)} /></label>
+        <label>状态<Select aria-label="按客户状态筛选" mode="multiple" maxTagCount="responsive" placeholder="全部"
+          allowClear optionFilterProp="label" popupMatchSelectWidth={196}
+          options={Object.entries(CUSTOMER_STATUS_LABEL).map(([value,label])=>({value,label}))}
+          value={filters.statuses||[]} onChange={values=>quickFilter('statuses',values)} /></label>
+        {filtered && <Button type="link" onClick={()=>{setSearch('');setInput('');setFilters({});resetList()}}>清除条件</Button>}
+        {hasNewer && <Button loading={more} onClick={()=>void extend(true)}>加载前一批</Button>}
+        {failed ? <Button onClick={reload}>重试</Button> :
+          <span className="directory-status" role="status">{loading||more?'正在读取…':data.items.length<data.total?'已载入 '+data.items.length+' 位':'列表已更新'}</span>}
         </div>
         <Table
         {...scrollTableProps}
