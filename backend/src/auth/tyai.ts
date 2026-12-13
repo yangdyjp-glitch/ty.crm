@@ -6,12 +6,18 @@ import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { TyaiIdentity } from './tyai-assertion';
 import { AuthUser } from './current-user.decorator';
+import { crmEvents } from './overview';
 
 const identity={id:true,username:true,name:true,role:true,status:true} as const;
 type DelegatedToken={sub:number;impersonatorId?:number;tyaiSid?:string};
 @Injectable()
 export class TyaiUsers {
   constructor(private prisma:PrismaService, private jwt:JwtService){}
+  async overview(claim:TyaiIdentity) {
+    const viewer = await this.actor(claim);
+    if (!claim.overview || viewer.role!==UserRole.ADMIN) throw new ForbiddenException('需要管理总览权限');
+    return crmEvents(this.prisma, claim.overview);
+  }
   async manage(claim:TyaiIdentity|null){
     if(claim?.kind==='directory'){
       const rows=await this.prisma.user.findMany({where:{deletedAt:null},select:identity,orderBy:{username:'asc'}});

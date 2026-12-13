@@ -15,6 +15,12 @@ async function bootstrap() {
     try{
       const claim=readTyai(req.headers['x-tyai-identity'],'crm',req.method,req.originalUrl);
       if(req.path==='/api/tyai/identities'){res.json(await identities.manage(claim));return;}
+      if(req.path==='/api/tyai/overview'){
+        if(req.method!=='GET'||claim?.kind!=='user'||!claim.overview||claim.role!=='ADMIN'){
+          res.status(403).json({message:'需要管理总览权限'});return;
+        }
+        res.set('Cache-Control','private, no-store').json(await identities.overview(claim));return;
+      }
       if(claim){
         if(req.path==='/api/auth/login'||(/^\/api\/users(?:\/|$)/.test(req.path)&&!['GET','HEAD'].includes(req.method))){
           res.status(403).json({message:'请在 TYAI 管理账号'});return;

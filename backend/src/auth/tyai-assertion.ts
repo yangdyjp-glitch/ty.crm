@@ -8,6 +8,7 @@ export interface TyaiIdentity {
   login?: string;
   name?: string;
   sid?: string;
+  overview?: { start: string; end: string };
   phase?: 'prepare' | 'apply';
 }
 
