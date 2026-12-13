@@ -69,6 +69,7 @@ interface OrderListResponse {
 
 interface CustomerListResponse {
   items: OrderCustomer[]
+  hasMore: boolean
 }
 
 interface OrderFormValues {
@@ -192,8 +193,12 @@ export default function Orders() {
   const [form] = Form.useForm<OrderFormValues>()
   const [modal, modalContext] = Modal.useModal()
   const [customers, setCustomers] = useState<OrderCustomer[]>([])
-  const [lookup,setLookup]=useState('')
-  const [searching,setSearching]=useState(false)
+  const [lookup, setLookup] = useState('')
+  const [searching, setSearching] = useState(false)
+  const [afterId, setAfterId] = useState<number>()
+  const [nextCustomerId, setNextCustomerId] = useState<number>()
+  const [lookupFailed, setLookupFailed] = useState(false)
+  const [retryLookup, setRetryLookup] = useState(0)
   const [products, setProducts] = useState<ProductOption[]>([])
   const productId = Form.useWatch('productId', form)
   const teachingOrder = products.find(p => p.id === productId)?.category === '授课'
@@ -237,27 +242,63 @@ export default function Orders() {
     }
   }, [reloadKey])
 
-  useEffect(()=>{
-    if(!open) return
-    const ctrl=new AbortController()
-    const timer=setTimeout(async()=>{
+  function changeLookup(value: string) {
+    if (value === lookup) return
+    setLookup(value)
+    setAfterId(undefined)
+    setNextCustomerId(undefined)
+    setLookupFailed(false)
+    setSearching(true)
+    // Keep the chosen customer available to the form while a different search is in flight.
+    const selected = form.getFieldValue('customerId')
+    setCustomers(rows => rows.filter(row => row.id === selected))
+  }
+
+  function loadMoreCustomers() {
+    if (searching || !nextCustomerId || lookupFailed) return
+    setSearching(true)
+    setAfterId(nextCustomerId)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const ctrl = new AbortController()
+    const timer = setTimeout(async () => {
       setSearching(true)
       try {
-        const {data}=await client.get<CustomerListResponse>('/customers',{params:{search:lookup.trim()||undefined,pageSize:30},signal:ctrl.signal,noCache:true})
-        if (!ctrl.signal.aborted) setCustomers(prev=>{
-          const chosen=prev.find(c=>c.id===form.getFieldValue("customerId"))
-          return chosen&&!data.items.some(c=>c.id===chosen.id)?[chosen,...data.items]:data.items
+        const { data } = await client.get<CustomerListResponse>('/customers', {
+          params: { search: lookup.trim() || undefined, pageSize: 30, afterId },
+          signal: ctrl.signal, noCache: true,
         })
-      } catch (err) { if(!ctrl.signal.aborted) message.error(apiErrorMessage(err,"读取客户失败")) }
-      finally {if(!ctrl.signal.aborted)setSearching(false)}
-    },lookup?200:0)
-    return ()=>{clearTimeout(timer);ctrl.abort()}
-  },[form,open,lookup])
+        if (ctrl.signal.aborted) return
+        const selected = form.getFieldValue('customerId')
+        setCustomers(prev => {
+          const retained = afterId ? prev : prev.filter(row => row.id === selected)
+          const byId = new Map(retained.map(row => [row.id, row]))
+          for (const row of data.items) byId.set(row.id, row)
+          return Array.from(byId.values())
+        })
+        setNextCustomerId(data.hasMore ? data.items.at(-1)?.id : undefined)
+        setLookupFailed(false)
+      } catch (err) {
+        if (ctrl.signal.aborted) return
+        setLookupFailed(true)
+        message.error(apiErrorMessage(err, '读取客户失败'))
+      } finally {
+        if (!ctrl.signal.aborted) setSearching(false)
+      }
+    }, lookup && !afterId ? 200 : 0)
+    return () => { clearTimeout(timer); ctrl.abort() }
+  }, [form, open, lookup, afterId, retryLookup])
 
   const openCreate = async () => {
     form.resetFields()
     form.setFieldsValue({ currency: 'JPY', quantity: 1, signedAt: todayDate(), firstPaymentPaidAt: todayDate() })
     setLookup('')
+    setAfterId(undefined)
+    setNextCustomerId(undefined)
+    setLookupFailed(false)
+    setSearching(false)
     setCustomers([])
     setProducts(await loadProducts().catch(()=>[]))
     setOpen(true)
@@ -300,10 +341,15 @@ export default function Orders() {
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         try {
           const { data } = await client.get<CustomerListResponse>('/customers', { params: { search: customer.customerNo, pageSize:30 }, noCache: true })
-          setCustomers(data.items)
           const latest = data.items.find((c) => c.id === v.customerId)
+          setCustomers(rows => latest
+            ? rows.map(row => row.id === latest.id ? latest : row)
+            : rows.filter(row => row.id !== v.customerId))
           form.setFieldsValue({ customerId: latest?.id, signedCustomerName: latest?.realName ?? latest?.name })
-        } catch { setCustomers([]); form.setFieldsValue({ customerId: undefined, signedCustomerName: undefined }) }
+        } catch {
+          setCustomers(rows => rows.filter(row => row.id !== v.customerId))
+          form.setFieldsValue({ customerId: undefined, signedCustomerName: undefined })
+        }
       }
     } finally {
       setSubmitting(false)
@@ -500,10 +546,22 @@ export default function Orders() {
           <Form.Item name="customerId" label="客户" rules={[{ required: true }]}>
             <Select
               showSearch
-              filterOption={false} loading={searching} onSearch={setLookup} placeholder="输入客户姓名或编号查找"
+              filterOption={false} loading={searching} onSearch={changeLookup} placeholder="输入客户姓名或编号查找"
+              onPopupScroll={event => {
+                const list = event.currentTarget
+                if (list.scrollHeight - list.scrollTop - list.clientHeight < 60) loadMoreCustomers()
+              }}
+              popupRender={menu => <>
+                {menu}
+                {(nextCustomerId || lookupFailed) && <Button type="link" block loading={searching}
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => lookupFailed ? setRetryLookup(n => n + 1) : loadMoreCustomers()}>
+                  {lookupFailed ? '重试读取客户' : '加载更多客户'}
+                </Button>}
+              </>}
               options={customers.map((c) => ({ value: c.id, label: [c.name, c.realName !== c.name && c.realName, c.customerNo].filter(Boolean).join(' · ') }))}
               onChange={(id) => {
-                setLookup('')
+                changeLookup('')
                 const c = customers.find((item) => item.id === id)
                 form.setFieldValue('signedCustomerName', c?.realName ?? c?.name)
               }}
