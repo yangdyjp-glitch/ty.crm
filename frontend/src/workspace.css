@@ -1,10 +1,10 @@
+@import "./reading.css";
+
 /* Use the same title, count and action rhythm as the main directory. */
 :root {
   --desk-ink: #192d3a;
   --desk-meta: #516676;
   --desk-line: #dbe3e7;
-  --desk-ui: "Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Yu Gothic UI",sans-serif;
-  --desk-title: "Noto Serif SC Variable","Noto Serif SC",SimSun,serif;
 }
 .crm { --crm-wine: #773453; --crm-tint: #f9f4f6; }
 .crm-heading, .crm-heading-text, .crm-heading-actions {

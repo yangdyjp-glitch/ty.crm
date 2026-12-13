@@ -1,3 +1,4 @@
+import { useSavedRow } from '../components/useSavedRow'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
@@ -134,6 +135,7 @@ export default function Payments({ search, createButtonContainer }: {
   const isAdmin = user?.role === 'ADMIN'
   const nav = useNavigate()
   const [rows, setRows] = useState<PaymentRow[]>([])
+  const feedback = useSavedRow()
   const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -189,7 +191,8 @@ export default function Payments({ search, createButtonContainer }: {
     const v = await form.validateFields()
     setSubmitting(true)
     try {
-      await client.post('/payments', v)
+      const { data: created } = await client.post<{id?: number}>('/payments', v)
+      feedback.confirm(created?.id)
       message.success('已录入收款（待管理员确认）')
       setOpen(false)
       load()
@@ -202,6 +205,7 @@ export default function Payments({ search, createButtonContainer }: {
 
   const confirm = async (id: number) => {
     await client.post(`/payments/${id}/confirm`)
+    feedback.confirm(id)
     message.success('已确认到账')
     load()
   }
@@ -219,6 +223,7 @@ export default function Payments({ search, createButtonContainer }: {
     setSubmitting(true)
     try {
       await client.patch(`/payments/${editTarget!.id}`, v)
+      feedback.confirm(editTarget?.id)
       message.success('已修改')
       setEditTarget(null)
       load()
@@ -266,6 +271,7 @@ export default function Payments({ search, createButtonContainer }: {
         {...scrollTableProps}
         className="payments-list-table full-height-list-table"
         rowKey="id"
+        rowClassName={row => feedback.highlight(row.id)}
         loading={loading}
         dataSource={visiblePayments}
         columns={[

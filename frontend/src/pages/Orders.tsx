@@ -1,3 +1,4 @@
+import { useSavedRow } from '../components/useSavedRow'
 import { ListPage } from '../components/PageHeader'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -186,6 +187,7 @@ export default function Orders() {
   const openOrder = (id: number) => nav({ pathname: `/orders/${id}`, search: listParams.toString() })
   const [data, setData] = useState<OrderListResponse>({ items: [], total: 0 })
   const [search, setSearch] = useState('')
+  const feedback = useSavedRow()
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
   const [open, setOpen] = useState(false)
@@ -327,12 +329,13 @@ export default function Orders() {
         content: `客户「${customer.name}」的真实姓名将由「${expectedRealName}」改为「${signedCustomerName}」，本单将使用新姓名。`,
         okText: '确认并签约', cancelText: '返回核对',
       })) return
-      await client.post('/orders', {
+      const { data: created } = await client.post<{id?: number}>('/orders', {
         ...v,
         expectedRealName, signedCustomerName,
         quantity: Number(v.quantity) || 1,
         originalPrice: calcOriginalPrice(v.unitPrice, v.quantity),
       })
+      feedback.confirm(created?.id)
       message.success('已创建订单')
       setOpen(false)
       if (activeTab === 'completed') setListParams({})
@@ -366,6 +369,7 @@ export default function Orders() {
         ...current,
         items: current.items.map((order) => order.id === id ? { ...order, status: updated.status } : order),
       }))
+      feedback.confirm(id)
       message.success(action === 'complete-service' ? '订单已移入「已完成服务」' : '已开始服务')
     } catch (error: unknown) {
       message.error(apiErrorMessage(error, '更新服务状态失败'))
@@ -502,6 +506,7 @@ export default function Orders() {
       {...scrollTableProps}
       className="orders-list-table"
       rowKey="id"
+      rowClassName={row => feedback.highlight(row.id)}
       loading={loading}
       columns={columns(statuses)}
       dataSource={visibleOrders.filter((order) => statuses.includes(order.status))}

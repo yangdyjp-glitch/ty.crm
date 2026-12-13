@@ -1,3 +1,4 @@
+import { useSavedRow } from '../components/useSavedRow'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type CSSProperties } from 'react'
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import axios from 'axios'
@@ -191,6 +192,7 @@ function Directory() {
   const overview = useOutletContext<CustomerOverviewRequests>()
   const [saved] = useState(()=>user && returnToList.get(user)?.get(key))
   const [data, setData] = useState<CustomerListResponse>({ items: [], total: 0 })
+  const feedback = useSavedRow()
   const [loading, setLoading] = useState(true)
   const [more,setMore]=useState(false)
   const [failed,setFailed]=useState(false)
@@ -409,12 +411,13 @@ function Directory() {
     const v = await form.validateFields()
     setSubmitting(true)
     try {
-      await client.post('/customers', {
+      const { data: created } = await client.post<{id?: number}>('/customers', {
         ...v,
         channelId: v.sourceCategory === 'SELF' ? undefined : v.channelId,
         acquisitionChannelId: v.sourceCategory === 'SELF' ? v.acquisitionChannelId : undefined,
         distinctReason: reason,
       })
+      feedback.confirm(created?.id)
       message.success('已创建')
       setModalOpen(false)
       setDuplicateOpen(false)
@@ -447,6 +450,7 @@ function Directory() {
     try {
       if (!selected?.alreadyResponsible && canJoin) {
         await client.post(`/customers/${selectedDuplicateId}/join-sales`, duplicateIdentity)
+        feedback.confirm(selectedDuplicateId)
         message.success('已加入共同销售')
       }
       setDuplicateOpen(false)
@@ -462,6 +466,7 @@ function Directory() {
     setSubmitting(true)
     try {
       await client.post(`/customers/${assignTarget.id}/assign`, { salesUserIds: assignedIds, expectedUpdatedAt: assignTarget.updatedAt })
+      feedback.confirm(assignTarget.id)
       message.success('已更新负责销售')
       setAssignTarget(null)
       reload()
@@ -518,6 +523,7 @@ function Directory() {
       if (canEditCustomerName) payload.name = v.name
       if (v.realName?.trim() !== (editCust.realName ?? editCust.name)) payload.realName = v.realName?.trim()
       await client.patch(`/customers/${editCust.id}`, payload)
+      feedback.confirm(editCust.id)
       message.success('已修改')
       setEditCust(null)
       reload()
@@ -538,6 +544,7 @@ function Directory() {
       const row = data.items.find((customer) => customer.id === id)
       if (!row) return
       await client.patch(`/customers/${id}`, { ...payload, expectedUpdatedAt: row.updatedAt })
+      feedback.confirm(id)
       message.success('已修改')
       reload()
     } catch (error: unknown) {
@@ -749,6 +756,7 @@ function Directory() {
         scroll={{ x: columns.reduce((width, column) => width + Number(column.width), 0), y: bodyHeight }}
         className="customer-list-table"
         rowKey="id"
+        rowClassName={row => feedback.highlight(row.id)}
         loading={loading}
         columns={columns}
         dataSource={data.items}

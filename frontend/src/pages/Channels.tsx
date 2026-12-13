@@ -1,3 +1,4 @@
+import { useSavedRow } from '../components/useSavedRow'
 import { ListPage } from '../components/PageHeader'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AxiosRequestConfig } from 'axios'
@@ -115,6 +116,7 @@ export default function Channels() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
   const [rows, setRows] = useState<ChannelRow[]>([])
+  const feedback = useSavedRow()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [open, setOpen] = useState(false)
@@ -232,13 +234,15 @@ export default function Channels() {
           v,
         )
         const sync = data.commissionSync
+        feedback.confirm(editing.id)
         message.success(
           sync
             ? `已保存并同步 ${sync.updated} 条未结算返佣${sync.protected ? `；${sync.protected} 条历史/风险记录保持不变` : ''}`
             : '已保存',
         )
       } else {
-        await client.post('/channels', v)
+        const { data: created } = await client.post<{id?: number}>('/channels', v)
+        feedback.confirm(created?.id)
         message.success('已保存')
       }
       setOpen(false)
@@ -259,8 +263,11 @@ export default function Channels() {
   const submitAcq = async () => {
     const v = await acqForm.validateFields()
     try {
-      if (acqEditing) await client.patch(`/acquisition-channels/${acqEditing.id}`, { name: v.name })
-      else await client.post('/acquisition-channels', { name: v.name })
+      const result = acqEditing
+        ? await client.patch(`/acquisition-channels/${acqEditing.id}`, { name: v.name })
+        : await client.post('/acquisition-channels', { name: v.name })
+      const id = acqEditing?.id ?? result.data?.id
+      if (id != null) feedback.confirm('source-' + id)
       message.success('已保存')
       setAcqOpen(false)
       loadAcq()
@@ -297,6 +304,7 @@ export default function Channels() {
   }
   const toggleAcq = async (rec: AcquisitionChannelRow) => {
     await client.patch(`/acquisition-channels/${rec.id}`, { active: !rec.active })
+      feedback.confirm('source-' + rec.id)
     loadAcq()
   }
   const doRemoveAcq = async (id: number) => {
@@ -347,6 +355,7 @@ export default function Channels() {
           pagination={false}
           scroll={{ x: 'max-content' }}
           rowKey="id"
+          rowClassName={row => feedback.highlight(row.id)}
           loading={loading}
           dataSource={sortedRows}
           columns={[
@@ -443,6 +452,7 @@ export default function Channels() {
         <Table
           {...smallTableProps}
           rowKey="id"
+          rowClassName={row => feedback.highlight('source-' + row.id)}
           pagination={false}
           dataSource={acqRows}
           columns={[

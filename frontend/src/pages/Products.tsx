@@ -1,3 +1,4 @@
+import { useSavedRow } from '../components/useSavedRow'
 import { ListPage } from '../components/PageHeader'
 import { useEffect, useState } from 'react'
 import {
@@ -37,6 +38,7 @@ const fetchProducts = (signal?: AbortSignal) =>
 
 export default function Products() {
   const [rows, setRows] = useState<ProductRow[]>([])
+  const feedback = useSavedRow()
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
   const [open, setOpen] = useState(false)
@@ -72,8 +74,8 @@ export default function Products() {
     const v = await form.validateFields()
     setSubmitting(true)
     try {
-      if (editing) await client.patch(`/products/${editing.id}`, v)
-      else await client.post('/products', v)
+      const result = editing ? await client.patch(`/products/${editing.id}`, v) : await client.post('/products', v)
+      feedback.confirm(editing?.id ?? result.data?.id)
       message.success('已保存')
       setOpen(false)
       reload()
@@ -101,6 +103,7 @@ export default function Products() {
       <Table<ProductRow>
         {...scrollTableProps}
         rowKey="id"
+        rowClassName={row => feedback.highlight(row.id)}
         loading={loading}
         dataSource={rows}
         columns={[

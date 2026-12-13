@@ -1,3 +1,4 @@
+import { useSavedRow } from '../components/useSavedRow'
 import { ListPage } from '../components/PageHeader'
 import { useLocation } from 'react-router-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -141,6 +142,7 @@ function CommissionList({pending}:{pending:boolean}) {
   const [search, setSearch] = useState('')
   const [data, setData] = useState<ListResponse<CommissionRow>>({ items: [], total: 0 })
   const [status, setStatus] = useState<string|undefined>(pending?'PENDING_REVIEW':undefined)
+  const feedback = useSavedRow()
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
   const [cashData, setCashData] = useState<ListResponse<CashAccountRow>>({ items: [], total: 0 })
@@ -219,6 +221,7 @@ function CommissionList({pending}:{pending:boolean}) {
           ? `/commissions/${row.id}/pay-installment/${row.paymentId}`
           : `/commissions/${row.id}/${action}`
       const { data: res } = await client.post<PayResponse>(endpoint)
+      feedback.confirm(row.recordKey)
       if (action === 'pay') {
         const paymentText = res.paymentNo ? `（${res.paymentNo}）` : ''
         message.success(`已确认支付${paymentText}：应付 ${fmtMoney(res.payable)}，往来抵扣 ${fmtMoney(res.offset)}，实付现金 ${fmtMoney(res.cashOut)}`)
@@ -294,6 +297,7 @@ function CommissionList({pending}:{pending:boolean}) {
         {...scrollTableProps}
         className="settlement-list-table full-height-list-table"
         rowKey="recordKey"
+        rowClassName={row => feedback.highlight(row.recordKey)}
         loading={loading}
         dataSource={visibleCommissions}
         columns={[

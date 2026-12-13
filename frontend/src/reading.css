@@ -1,0 +1,79 @@
+/* Keep the display face for headings. Use local UI fonts for working text. */
+:root {
+  --desk-ui: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Yu Gothic UI", system-ui, sans-serif;
+  --desk-title: "Noto Serif SC Variable", "Noto Serif SC", "Group Serif", "Songti SC", SimSun, serif;
+}
+body {
+  font-family: var(--desk-ui);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+body :is(input,textarea,button,select,table) {
+  font-family: var(--desk-ui);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+body :is(h1,h2,h3) { font-family: var(--desk-title); }
+body :is(td,th,time,output,strong,.mono-data) { font-variant-numeric: lining-nums tabular-nums; }
+body :is(code,pre,kbd) { font-family: Consolas,monospace; }
+
+/* A short initial delay avoids a flash when the result is already cached. */
+.desk-loading {
+  color: #536a79;
+  font: 14px/1.55 var(--desk-ui);
+  text-align: center;
+  padding: 24px 12px;
+}
+.desk-loading::before {
+  content: "";
+  display: block;
+  width: min(100%, 720px);
+  height: 112px;
+  margin: 0 auto 16px;
+  border-radius: 6px;
+  --bar: linear-gradient(#d7e1e5 0 0);
+  background:
+    var(--bar) left 6px / 33% 14px,
+    var(--bar) left 43px / 17% 10px, var(--bar) 35% 43px / 27% 10px, var(--bar) right 43px / 32% 10px,
+    var(--bar) left 69px / 14% 10px, var(--bar) 38% 69px / 21% 10px, var(--bar) right 69px / 32% 10px,
+    var(--bar) left 95px / 17% 10px, var(--bar) 35% 95px / 27% 10px, var(--bar) right 95px / 24% 10px;
+  background-repeat: no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .desk-loading::before { animation: desk-wait 1.25s ease-in-out .16s 3 alternate both; }
+  .desk-saved:not(tr), tr.desk-saved > td { animation: desk-confirm .74s ease-out; }
+  .desk-saved.again:not(tr), tr.desk-saved.again > td { animation-name: desk-confirm-again; }
+}
+@keyframes desk-wait { 0% { opacity:.34 } 100% { opacity:.9 } }
+@keyframes desk-confirm { 0%,24% { background-color:#dff3e8; } }
+@keyframes desk-confirm-again { 0%,24% { background-color:#dff3e8; } }
+@media (prefers-reduced-motion: reduce) {
+  .desk-loading::before { opacity:.68; }
+  body :is(button, [role="button"], [role="tab"], .tab, select, .ant-tabs-ink-bar) { transition-duration:0s !important; }
+}
+@keyframes desk-switch { from { opacity:.78; } to { opacity:1; } }
+
+body.crm { --app-font:var(--desk-ui); font-family:var(--desk-ui); --account-font:var(--desk-ui); }
+.crm :is(.ty-topbar,.ty-list-title,.ant-layout,.ant-menu,.ty-subtitle,.ty-account, .ant-select, .ant-form,.ant-descriptions, .ant-statistic, .ant-table, .ant-btn, input, textarea, select) { font-family:var(--desk-ui); }
+.crm .ty-badge strong,.crm .ant-card .ant-card-head-title { font-family:var(--desk-title); }
+.crm :is(.crm-heading,.directory-heading) strong, .crm .crm-stat-value, .crm .contract-totals dd, .crm .ant-statistic-content {
+  font-family:var(--desk-ui); font-variant-numeric:lining-nums tabular-nums;
+}
+.crm .ant-table-wrapper td[style*="text-align: right"] { font-variant-numeric: lining-nums tabular-nums; }
+.crm .ant-table-wrapper .ant-table-thead th { font-family:var(--desk-ui); }
+.crm .ant-spin-nested-loading:has(.ant-spin-spinning) .ant-table-placeholder .ant-empty { visibility:hidden; }
+.crm .ant-spin-nested-loading:has(.ant-spin-spinning) .ant-table-placeholder td {
+  background:repeating-linear-gradient(transparent 0 12px,#dbe3e7 12px 22px,transparent 22px 32px) 50% 50%/88% 96px no-repeat;
+}
+@media(prefers-reduced-motion:no-preference) {
+  .crm :is(.ant-tabs-tab-btn,.ant-segmented-item,.ant-select-selector,.ant-table-filter-trigger) {
+    transition:color .14s,background-color .14s,border-color .14s;
+  }
+  .crm .ant-tabs-tabpane-active { animation:desk-switch .15s ease-out; }
+}
+body .ty-account { --account-font:var(--desk-ui); }
+@media (prefers-reduced-motion:no-preference) {
+  .crm .ant-table-row.desk-saved:not(tr) > .ant-table-cell { animation:desk-confirm .74s ease-out; }
+  .crm .ant-table-row.desk-saved.again:not(tr) > .ant-table-cell { animation-name:desk-confirm-again; }
+}
+.crm .ant-menu { --serif:var(--desk-ui); }
+.crm :is(.ty-account,.ant-menu-title-content > span,.ant-menu-item-group-title > span) { font-family:var(--desk-ui); }
+.crm .ant-menu-title-content > span { font-family:var(--desk-ui) !important; }

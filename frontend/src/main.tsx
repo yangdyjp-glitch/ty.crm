@@ -9,7 +9,7 @@ import App from './App'
 import { AuthProvider } from './auth/AuthProvider'
 import { crmBase, inPortal } from './portal'
 
-const FONT = "'NumTNR', var(--font-serif)"
+const FONT = 'var(--desk-ui)'
 
 if (inPortal) {
   const fontSheet = document.createElement("link");

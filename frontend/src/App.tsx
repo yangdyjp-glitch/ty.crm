@@ -50,7 +50,7 @@ function Protected({ children }: { children: ReactNode }) {
 export default function App() {
   return (
     <AppErrorBoundary>
-      <Suspense fallback={<div style={{ padding: 24, color: '#64748b' }}>页面加载中…</div>}>
+      <Suspense fallback={<div className="desk-loading" role="status">页面加载中…</div>}>
         <Routes>
           <Route path="/login" element={inPortal ? <Navigate to="/" replace /> : <Login />} />
           <Route

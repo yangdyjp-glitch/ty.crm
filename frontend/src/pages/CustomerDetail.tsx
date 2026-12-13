@@ -1,3 +1,4 @@
+import { useSavedRow } from '../components/useSavedRow'
 import PageHeader from '../components/PageHeader'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
@@ -11,7 +12,6 @@ import {
   Tabs,
   Tag,
   Typography,
-  Spin,
   Upload,
   message,
 } from 'antd'
@@ -175,6 +175,7 @@ function CustomerChangeHistory({ id, initial }: { id: string; initial?: Customer
 
 export default function CustomerDetail() {
   const { id } = useParams()
+  const feedback = useSavedRow()
   const customerId = id ?? ''
   const overview = useOutletContext<CustomerOverviewRequests>()
   const { state } = useLocation()
@@ -299,7 +300,7 @@ export default function CustomerDetail() {
   if (!c) {
     return (
       <div style={{ minHeight: 240, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-        <Spin />
+        <div className="desk-loading" role="status">正在加载…</div>
         <span>正在加载客户详情…</span>
       </div>
     )
@@ -336,7 +337,7 @@ export default function CustomerDetail() {
         </Space>}
         actions={state?.fromDirectory && <Button onClick={()=>navigate(-1)}>返回客户列表</Button>}
       />
-      <Card className="crm-facts">
+      <Card className={`crm-facts ${feedback.highlight(customerId)}`}>
         <Descriptions size="small" column={3}>
           <Descriptions.Item label="编号">
             <span {...{ elementtiming: 'crm-customer-number' }} style={{ display: 'inline-block' }}>{c.customerNo}</span>
@@ -351,6 +352,7 @@ export default function CustomerDetail() {
                 if (realName === (c.realName ?? c.name)) return
                 try {
                   await client.patch(`/customers/${customerId}`, { realName, expectedUpdatedAt: c.updatedAt })
+                  feedback.confirm(customerId)
                   message.success('已修改真实姓名')
                   await loadCustomer()
                 } catch (error: unknown) {
@@ -472,6 +474,7 @@ export default function CustomerDetail() {
                     fd.append('relatedType', 'Customer')
                     fd.append('relatedId', customerId)
                     await client.post('/attachments', fd)
+                    feedback.confirm(customerId)
                     message.success('已上传')
                     await loadAttachments()
                   }}

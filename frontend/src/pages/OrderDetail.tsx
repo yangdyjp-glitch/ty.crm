@@ -1,7 +1,8 @@
+import { useSavedRow } from '../components/useSavedRow'
 import PageHeader from '../components/PageHeader'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useParams, useNavigate } from 'react-router-dom'
-import { Alert, Button, Card, Form, Input, InputNumber, Spin, Table, Tag, message } from 'antd'
+import { Alert, Button, Card, Form, Input, InputNumber, Table, Tag, message } from 'antd'
 import client from '../api/client'
 import { OrderProfile } from '../components/OrderProfile'
 import { apiErrorMessage } from '../api/errors'
@@ -84,6 +85,7 @@ function calcOriginalPrice(unitPrice: unknown, quantity: unknown) {
 
 export default function OrderDetail() {
   const { id } = useParams()
+  const feedback = useSavedRow()
   const orderId = id ?? ''
   const nav = useNavigate()
   const { search, state } = useLocation()
@@ -169,6 +171,7 @@ export default function OrderDetail() {
         originalPrice: calcOriginalPrice(v.unitPrice, v.quantity),
       })
       if (!mountedRef.current) return
+      feedback.confirm(orderId)
       message.success('已保存')
       setOrders((current) => ({ ...current, [orderId]: data }))
     } catch (error: unknown) {
@@ -195,7 +198,7 @@ export default function OrderDetail() {
   if (!o) {
     return (
       <div style={{ minHeight: 240, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-        <Spin />
+        <div className="desk-loading" role="status">正在加载…</div>
         <span>正在加载订单详情…</span>
       </div>
     )
@@ -231,7 +234,7 @@ export default function OrderDetail() {
           </Button>
           <Button type="primary" onClick={save} loading={saving}>保存</Button>
         </>} />
-      <Card className="crm-order-fields" style={{ marginBottom: 16 }}>
+      <Card className={`crm-order-fields ${feedback.highlight(orderId)}`} style={{ marginBottom: 16 }}>
         <Form form={form} layout="vertical">
           <div className="contract-parties">
             <Form.Item label="签约姓名">

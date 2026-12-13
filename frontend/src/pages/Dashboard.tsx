@@ -1,6 +1,6 @@
 import PageHead from '../components/PageHeader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Alert, Button, Card, Col, Row, Segmented, Spin, Table, Tag, type TableColumnsType } from 'antd'
+import { Alert, Button, Card, Col, Row, Segmented, Table, Tag, type TableColumnsType } from 'antd'
 import client from '../api/client'
 import { apiErrorMessage } from '../api/errors'
 import { CURRENCY_LABEL, CUSTOMER_STATUS_LABEL, CUSTOMER_STATUS_STYLE, fmtMoney } from '../api/types'
@@ -323,7 +323,7 @@ export default function Dashboard() {
   if (loading) {
     return (
       <div style={{ minHeight: 240, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-        <Spin />
+        <div className="desk-loading" role="status">正在加载…</div>
         <span>正在加载数据总览…</span>
       </div>
     )

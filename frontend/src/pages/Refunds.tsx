@@ -1,3 +1,4 @@
+import { useSavedRow } from '../components/useSavedRow'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
@@ -94,6 +95,7 @@ export default function Refunds({ search, createButtonContainer }: {
   const isAdmin = user?.role === 'ADMIN'
   const nav = useNavigate()
   const [rows, setRows] = useState<RefundRow[]>([])
+  const feedback = useSavedRow()
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
   const [open, setOpen] = useState(false)
@@ -130,7 +132,7 @@ export default function Refunds({ search, createButtonContainer }: {
     const v = await form.validateFields()
     setSubmitting(true)
     try {
-      await client.post('/refunds', {
+      const { data: created } = await client.post<{id?: number}>('/refunds', {
         orderId: v.orderId,
         refundRatio: v.refundPercent / 100,
         reason: v.reason,
@@ -138,6 +140,7 @@ export default function Refunds({ search, createButtonContainer }: {
         bearer: v.bearer,
         appliedAt: v.appliedAt,
       })
+      feedback.confirm(created?.id)
       message.success('已提交退款申请（待管理员执行）')
       setOpen(false)
       reload()
@@ -150,6 +153,7 @@ export default function Refunds({ search, createButtonContainer }: {
 
   const act = async (id: number, action: 'approve' | 'reject' | 'pay') => {
     await client.post(`/refunds/${id}/${action}`)
+    feedback.confirm(id)
     message.success(action === 'approve' ? '已审核' : action === 'pay' ? '已支付退款' : '已拒绝')
     reload()
   }
@@ -177,6 +181,7 @@ export default function Refunds({ search, createButtonContainer }: {
         {...scrollTableProps}
         className="refunds-list-table full-height-list-table"
         rowKey="id"
+        rowClassName={row => feedback.highlight(row.id)}
         loading={loading}
         dataSource={visibleRefunds}
         columns={[

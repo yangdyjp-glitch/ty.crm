@@ -1,3 +1,4 @@
+import { useSavedRow } from '../components/useSavedRow'
 import { ListPage } from '../components/PageHeader'
 import { useEffect, useState } from 'react'
 import { Button, Form, Input, Modal, Select, Space, Table, Tag, message } from 'antd'
@@ -30,6 +31,7 @@ const fetchUsers = (signal?: AbortSignal) => client.get<UserRow[]>('/users', { s
 export default function Users() {
   const { user, impersonate } = useAuth()
   const [rows, setRows] = useState<UserRow[]>([])
+  const feedback = useSavedRow()
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
   const [open, setOpen] = useState(false)
@@ -65,8 +67,8 @@ export default function Users() {
     const v = await form.validateFields()
     setSubmitting(true)
     try {
-      if (editing) await client.patch(`/users/${editing.id}`, v)
-      else await client.post('/users', v)
+      const result = editing ? await client.patch(`/users/${editing.id}`, v) : await client.post('/users', v)
+      feedback.confirm(editing?.id ?? result.data?.id)
       message.success('已保存')
       setOpen(false)
       reload()
@@ -120,6 +122,7 @@ export default function Users() {
       <Table<UserRow>
         {...pageTableProps}
         rowKey="id"
+        rowClassName={row => feedback.highlight(row.id)}
         loading={loading}
         dataSource={rows}
         columns={[
