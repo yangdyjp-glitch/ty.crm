@@ -21,22 +21,12 @@ export default function Login() {
   }
 
   return (
-    <div
-      style={{
-        height: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: '#e9f5ec',
-      }}
-    >
-      <Card style={{ width: 360 }}>
-        <div style={{ textAlign: 'center', marginBottom: 6 }}>
-          <span style={{ background: 'linear-gradient(135deg,#166534,#c2a02e)', color: '#fff', borderRadius: 0, padding: '4px 14px', fontWeight: 900, fontSize: 22, letterSpacing: 2 }}>
-            矩阵 CRM
-          </span>
+    <div className="crm-auth">
+      <Card>
+        <div className="crm-auth-heading">
+          <h1>矩阵 CRM</h1>
         </div>
-        <Typography.Paragraph style={{ textAlign: 'center', color: '#64748b', marginBottom: 20 }}>
+        <Typography.Paragraph>
           客户与渠道管理系统
         </Typography.Paragraph>
         <Form onFinish={onFinish} layout="vertical" initialValues={{ username: 'admin', password: 'admin123' }}>

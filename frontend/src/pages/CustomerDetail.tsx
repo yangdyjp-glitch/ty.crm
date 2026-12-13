@@ -1,3 +1,4 @@
+import PageHeader from '../components/PageHeader'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -315,7 +316,7 @@ export default function CustomerDetail() {
   }
 
   return (
-    <div>
+    <div className="crm-record">
       {loadError && (
         <Alert
           type="error"
@@ -326,19 +327,16 @@ export default function CustomerDetail() {
           style={{ marginBottom: 16 }}
         />
       )}
-      <Card
-        title={
-          <Space wrap>
-            {state?.fromDirectory && <Button size="small" onClick={()=>navigate(-1)}>返回客户列表</Button>}
-            {c.name}
+      <PageHeader title={c.name} snapshot={false}
+        scope={<Space wrap>
             <Tag style={CUSTOMER_STATUS_STYLE[c.mainStatus]}>{CUSTOMER_STATUS_LABEL[c.mainStatus]}</Tag>
             {c.intentionLevel && <Tag color="purple">{INTENTION_LABEL[c.intentionLevel]}</Tag>}
             {c.salesStage && <Tag color="geekblue">{SALES_STAGE_LABEL[c.salesStage]}</Tag>}
             {c.hasProblem && <Tag color="red">有问题</Tag>}
-          </Space>
-        }
-        style={{ marginBottom: 16 }}
-      >
+        </Space>}
+        actions={state?.fromDirectory && <Button onClick={()=>navigate(-1)}>返回客户列表</Button>}
+      />
+      <Card className="crm-facts">
         <Descriptions size="small" column={3}>
           <Descriptions.Item label="编号">
             <span {...{ elementtiming: 'crm-customer-number' }} style={{ display: 'inline-block' }}>{c.customerNo}</span>

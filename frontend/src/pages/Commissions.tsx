@@ -1,3 +1,4 @@
+import { ListPage } from '../components/PageHeader'
 import { useLocation } from 'react-router-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, Select, Space, Table, Tabs, Tag, message } from 'antd'
@@ -465,6 +466,8 @@ function CommissionList({pending}:{pending:boolean}) {
   )
 
   return (
+    <ListPage title="分成 / 账目" scope={activeTab === 'cash' ? '现金账目' : '分成结算'}
+      count={(activeTab === 'cash' ? cashLoading : loading) ? null : (activeTab === 'cash' ? visibleAccounts.length : visibleCommissions.length) + ' 条'}>
     <Tabs
       activeKey={activeTab}
       tabBarExtraContent={<CustomerSearch value={search} onChange={setSearch} />}
@@ -478,5 +481,6 @@ function CommissionList({pending}:{pending:boolean}) {
         { key: 'settlement', label: '分成结算', children: settlementTable },
       ]}
     />
+    </ListPage>
   )
 }

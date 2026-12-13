@@ -1,3 +1,4 @@
+import { ListPage } from '../components/PageHeader'
 import { useEffect, useState } from 'react'
 import { Button, Form, Input, Modal, Select, Space, Table, Tag, message } from 'antd'
 import client from '../api/client'
@@ -110,10 +111,12 @@ export default function Users() {
   }
 
   return (
-    <div>
+    <ListPage title="用户管理" count={loading ? null : rows.length + ' 位'}
+      actions={<>
       {inPortal
-        ? <Button type="primary" style={{ marginBottom: 16 }} href="/admin">在 TYAI 管理账号和角色</Button>
-        : <Button type="primary" style={{ marginBottom: 16 }} onClick={() => openForm()}>新增用户</Button>}
+        ? <Button type="primary" href="/admin">在 TYAI 管理账号和角色</Button>
+        : <Button type="primary" onClick={() => openForm()}>新增用户</Button>}
+      </>}>
       <Table<UserRow>
         {...pageTableProps}
         rowKey="id"
@@ -161,6 +164,6 @@ export default function Users() {
           )}
         </Form>
       </Modal>
-    </div>
+    </ListPage>
   )
 }

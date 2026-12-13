@@ -1,3 +1,4 @@
+import { ListPage } from '../components/PageHeader'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AxiosRequestConfig } from 'axios'
 import {
@@ -318,12 +319,7 @@ export default function Channels() {
   }
 
   return (
-    <div>
-      <div>
-        <Space style={{ marginBottom: 16 }} wrap>
-          <Button type="primary" onClick={() => openForm()}>
-            {isAdmin ? '新增渠道' : '新增个人渠道'}
-          </Button>
+    <ListPage title="渠道管理" count={loading ? null : sortedRows.length + ' 个渠道'} actions={<>
           {isAdmin && (
             <Button
               loading={syncingCommissions}
@@ -332,7 +328,11 @@ export default function Channels() {
               同步未结算返佣
             </Button>
           )}
-        </Space>
+          <Button type="primary" onClick={() => openForm()}>
+            {isAdmin ? '新增渠道' : '新增个人渠道'}
+          </Button>
+    </>}>
+      <div>
         {loadError && (
           <Alert
             type="error"
@@ -472,6 +472,6 @@ export default function Channels() {
           <Form.Item name="name" label="名称" rules={[{ required: true }]}><Input /></Form.Item>
         </Form>
       </Modal>
-    </div>
+    </ListPage>
   )
 }

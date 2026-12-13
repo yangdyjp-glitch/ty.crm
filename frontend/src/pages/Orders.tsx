@@ -1,3 +1,4 @@
+import { ListPage } from '../components/PageHeader'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import axios from 'axios'
@@ -507,18 +508,16 @@ export default function Orders() {
     />
   )
 
+  const scope = activeTab === 'completed' ? (includeTerminated ? CLOSED_STATUSES : COMPLETED_STATUSES) : ACTIVE_STATUSES
   return (
-    <div>
+    <ListPage title="订单 / 签约" count={loading ? null : visibleOrders.filter(o => scope.includes(o.status)).length + ' 单'}
+      scope={activeTab === 'completed' ? '已完成服务' : '未开始／服务中'}
+      actions={<Button type="primary" onClick={openCreate}>签约（新建订单）</Button>}>
       {modalContext}
       <Tabs
         activeKey={activeTab}
         onChange={(key) => setListParams(key === 'completed' ? { tab: 'completed' } : {})}
-        tabBarExtraContent={
-          <Space wrap>
-            <Button type="primary" onClick={openCreate}>签约（新建订单）</Button>
-            <CustomerSearch value={search} onChange={setSearch} />
-          </Space>
-        }
+        tabBarExtraContent={<CustomerSearch value={search} onChange={setSearch} />}
         items={[
           { key: 'active', label: '未开始／服务中', children: orderTable(ACTIVE_STATUSES) },
           {
@@ -637,6 +636,6 @@ export default function Orders() {
           </Form.Item>
         </Form>
       </Modal>
-    </div>
+    </ListPage>
   )
 }

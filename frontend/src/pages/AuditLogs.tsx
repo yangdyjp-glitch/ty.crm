@@ -1,3 +1,4 @@
+import { ListPage } from '../components/PageHeader'
 import { useEffect, useState } from 'react'
 import { Table, Tabs, Tag } from 'antd'
 import dayjs from 'dayjs'
@@ -47,8 +48,11 @@ export default function AuditLogs() {
     return () => { active = false }
   }, [])
 
+  const [active, setActive] = useState('audit')
   return (
-    <Tabs
+    <ListPage title="操作日志" scope={active === 'audit' ? '操作记录' : '代理登录'}
+      count={(active === 'audit' ? loading : impLoading) ? null : (active === 'audit' ? rows.length : impRows.length) + ' 条'}>
+    <Tabs activeKey={active} onChange={setActive}
       items={[
         {
           key: 'audit',
@@ -89,5 +93,6 @@ export default function AuditLogs() {
         },
       ]}
     />
+    </ListPage>
   )
 }

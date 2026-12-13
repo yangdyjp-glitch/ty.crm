@@ -1,3 +1,4 @@
+import PageHead from '../components/PageHeader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button, Card, Col, Row, Segmented, Spin, Table, Tag, type TableColumnsType } from 'antd'
 import client from '../api/client'
@@ -73,36 +74,18 @@ type DashboardData =
   | { role: 'DOWNSTREAM_SALES'; referrals: ReferralSummaryRow[] }
   | { role: 'MARKET'; counts: { total: number; newMonth: number }; byStatus: StatusCountRow[] }
 
-function PageHead({ eyebrow, title }: { eyebrow: string; title: string }) {
-  const today = new Date()
-  const d = `${today.getFullYear()}/${today.getMonth() + 1}/${today.getDate()}`
-  return (
-    <div style={{ borderBottom: '1px solid #d4bb63', paddingBottom: 10, marginBottom: 14 }}>
-      <div style={{ fontSize: 11, letterSpacing: 3, color: '#15803d', textTransform: 'uppercase', marginBottom: 4, fontWeight: 700 }}>{eyebrow}</div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        <div style={{ fontSize: 30, fontWeight: 900, letterSpacing: 1, color: '#0f172a' }}>{title}</div>
-        <div style={{ color: '#9aa3b2', fontSize: 13 }}>数据快照 · {d}</div>
-      </div>
-    </div>
-  )
-}
 
 function SectionTitle({ eyebrow, title }: { eyebrow: string; title: string }) {
-  return (
-    <div style={{ margin: '14px 0 8px' }}>
-      <div style={{ fontSize: 10, letterSpacing: 2, color: '#15803d', textTransform: 'uppercase', fontWeight: 700 }}>{eyebrow}</div>
-      <div style={{ fontSize: 18, fontWeight: 800, color: '#0f172a' }}>{title}</div>
-    </div>
-  )
+  return <h2 className="crm-section-title" title={eyebrow}>{title}</h2>
 }
 
 function Stat({ title, value, unit, color }: { title: string; value: ReactNode; unit?: string; color: string }) {
   return (
-    <Card styles={{ body: { padding: '11px 16px' } }}>
-      <div style={{ color: '#6b7280', fontSize: 13, marginBottom: 6 }}>{title}</div>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-        <span style={{ fontSize: 36, fontWeight: 700, color, lineHeight: 1 }}>{value}</span>
-        {unit && <span style={{ color: '#9ca3af', fontSize: 13 }}>{unit}</span>}
+    <Card className="crm-stat" size="small">
+      <div className="crm-stat-label">{title}</div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, flexWrap: 'wrap' }}>
+        <span className="crm-stat-value" style={{ color }}>{value}</span>
+        {unit && <span className="crm-stat-unit">{unit}</span>}
       </div>
     </Card>
   )
@@ -232,21 +215,21 @@ function TrendChart({ rows }: { rows: TrendPoint[] }) {
       <svg viewBox={`0 0 ${width} ${height}`} style={{ display: 'block', width: '100%', height }}>
         <defs>
           <linearGradient id="trendLeadBar" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#22a447" />
-            <stop offset="100%" stopColor="#15803d" />
+            <stop offset="0%" stopColor="#a85d7b" />
+            <stop offset="100%" stopColor="#773453" />
           </linearGradient>
           <linearGradient id="trendSignedBar" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor="#d4a52c" />
-            <stop offset="100%" stopColor="#b8860b" />
+            <stop offset="100%" stopColor="#906019" />
           </linearGradient>
         </defs>
-        <rect x={left} y={top} width={plotW} height={plotH} rx="10" fill="#fbfdf8" />
+        <rect x={left} y={top} width={plotW} height={plotH} rx="10" fill="#fcf9fa" />
         <text x={left} y={18} fill="#64748b" fontSize="12">客户数量</text>
         {yTicks.map((tick) => {
           const y = yAt(tick)
           return (
             <g key={tick}>
-              <line x1={left} y1={y} x2={width - right} y2={y} stroke={tick === 0 ? '#d4bb63' : '#e7ecd9'} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              <line x1={left} y1={y} x2={width - right} y2={y} stroke={tick === 0 ? '#d4bb63' : '#ece3e7'} strokeWidth="1" vectorEffect="non-scaling-stroke" />
               <text x={left - 10} y={y + 4} textAnchor="end" fill="#7c8797" fontSize="12">{formatTick(tick)}</text>
             </g>
           )
@@ -259,7 +242,7 @@ function TrendChart({ rows }: { rows: TrendPoint[] }) {
               y1={top}
               x2={xAt(i)}
               y2={height - bottom}
-              stroke="#edf3e9"
+              stroke="#f3ebef"
               strokeWidth="1"
               vectorEffect="non-scaling-stroke"
             />
@@ -372,30 +355,30 @@ export default function Dashboard() {
     const trendRows = (data.trend || []).slice(-trendDays)
     const channelLeadStats = sortChannelLeadStats(data.leadStats?.channels)
     const cards: [string, number, string, string][] = [
-      ['客户总数', c.custTotal, '位', '#166534'],
-      ['今日新增', c.newToday, '', '#15803d'],
-      ['本月新增', c.newMonth, '', '#059669'],
-      ['本月签约', c.signedMonth, '单', '#b8860b'],
-      ['待审核分成', c.pendingReview, '', '#f59e0b'],
-      ['待确认收款', c.pendingPay, '', '#10b981'],
+      ['客户总数', c.custTotal, '位', '#773453'],
+      ['今日新增', c.newToday, '', '#773453'],
+      ['本月新增', c.newMonth, '', '#773453'],
+      ['本月签约', c.signedMonth, '单', '#906019'],
+      ['待审核分成', c.pendingReview, '', '#996123'],
+      ['待确认收款', c.pendingPay, '', '#167153'],
       ['问题客户', c.problem, '', '#ef4444'],
     ]
     return (
       <div>
         <PageHead eyebrow="总览 · OVERVIEW" title="数据总览" />
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 14px' }}>
+        <div className="crm-metrics">
           {cards.map(([t, v, unit, color]) => (
-            <div key={t} style={{ flex: '1 1 160px', minWidth: 0 }}>
+            <div key={t}>
               <Stat title={t} value={v} unit={unit} color={color} />
             </div>
           ))}
         </div>
         <SectionTitle eyebrow="TREND" title={`线索与签单趋势（近${trendDays}天）`} />
         <Card size="small" styles={{ body: { padding: 0, overflow: 'hidden' } }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '14px 16px 8px', borderBottom: '1px solid #edf2e6' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '14px 16px 8px', borderBottom: '1px solid #e6e0e3' }}>
             <div style={{ display: 'flex', gap: 18, alignItems: 'center', color: '#334155', fontSize: 13 }}>
-              <span><i style={{ display: 'inline-block', width: 12, height: 12, background: '#15803d', marginRight: 7, verticalAlign: 'middle' }} />线索数量</span>
-              <span><i style={{ display: 'inline-block', width: 12, height: 12, background: '#b8860b', marginRight: 7, verticalAlign: 'middle' }} />签单数量</span>
+              <span><i style={{ display: 'inline-block', width: 12, height: 12, background: '#773453', marginRight: 7, verticalAlign: 'middle' }} />线索数量</span>
+              <span><i style={{ display: 'inline-block', width: 12, height: 12, background: '#906019', marginRight: 7, verticalAlign: 'middle' }} />签单数量</span>
             </div>
             <Segmented
               size="small"
@@ -447,9 +430,9 @@ export default function Dashboard() {
       <div>
         <PageHead eyebrow="总览 · OVERVIEW" title="我的业绩" />
         <Row gutter={[14, 10]}>
-          <Col xs={12} lg={8}><Stat title="我的客户" value={c.myCustomers} unit="位" color="#166534" /></Col>
+          <Col xs={12} lg={8}><Stat title="我的客户" value={c.myCustomers} unit="位" color="#773453" /></Col>
           <Col xs={12} lg={8}><Stat title="逾期未跟进" value={c.overdue} color="#ef4444" /></Col>
-          <Col xs={12} lg={8}><Stat title="本月签约" value={c.signedMonth} unit="单" color="#15803d" /></Col>
+          <Col xs={12} lg={8}><Stat title="本月签约" value={c.signedMonth} unit="单" color="#773453" /></Col>
         </Row>
         <SectionTitle eyebrow="FINANCE" title="我的订单金额（分币种）" />
         <Card size="small">
@@ -462,18 +445,18 @@ export default function Dashboard() {
   if (data.role === 'BUSINESS_SUPERVISOR') {
     const c = data.counts
     const cards: [string, number, string, string][] = [
-      ['我登记的线索', c.registeredTotal, '位', '#166534'],
-      ['本月登记', c.registeredMonth, '', '#15803d'],
-      ['负责客户', c.myCustomers, '位', '#059669'],
+      ['我登记的线索', c.registeredTotal, '位', '#773453'],
+      ['本月登记', c.registeredMonth, '', '#773453'],
+      ['负责客户', c.myCustomers, '位', '#773453'],
       ['逾期未跟进', c.overdue, '', '#ef4444'],
-      ['本月签约', c.signedMonth, '单', '#b8860b'],
+      ['本月签约', c.signedMonth, '单', '#906019'],
     ]
     return (
       <div>
         <PageHead eyebrow="总览 · OVERVIEW" title="营业主管总览" />
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 14px' }}>
+        <div className="crm-metrics">
           {cards.map(([t, v, unit, color]) => (
-            <div key={t} style={{ flex: '1 1 160px', minWidth: 0 }}>
+            <div key={t}>
               <Stat title={t} value={v} unit={unit} color={color} />
             </div>
           ))}
@@ -521,8 +504,8 @@ export default function Dashboard() {
     <div>
       <PageHead eyebrow="总览 · OVERVIEW" title="我登记的线索" />
       <Row gutter={[14, 10]}>
-        <Col xs={12} lg={8}><Stat title="我登记的客户" value={c.total} unit="位" color="#166534" /></Col>
-        <Col xs={12} lg={8}><Stat title="本月登记" value={c.newMonth} color="#15803d" /></Col>
+        <Col xs={12} lg={8}><Stat title="我登记的客户" value={c.total} unit="位" color="#773453" /></Col>
+        <Col xs={12} lg={8}><Stat title="本月登记" value={c.newMonth} color="#773453" /></Col>
       </Row>
       <SectionTitle eyebrow="STATUS" title="按状态分布" />
       <Card size="small">

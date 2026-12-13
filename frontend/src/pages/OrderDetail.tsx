@@ -1,6 +1,7 @@
+import PageHeader from '../components/PageHeader'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useParams, useNavigate } from 'react-router-dom'
-import { Alert, Button, Card, Form, Input, InputNumber, Space, Spin, Table, Tag, message } from 'antd'
+import { Alert, Button, Card, Form, Input, InputNumber, Spin, Table, Tag, message } from 'antd'
 import client from '../api/client'
 import { OrderProfile } from '../components/OrderProfile'
 import { apiErrorMessage } from '../api/errors'
@@ -212,7 +213,7 @@ export default function OrderDetail() {
   }
 
   return (
-    <div>
+    <div className="crm-record">
       {loadError && (
         <Alert
           type="error"
@@ -223,20 +224,16 @@ export default function OrderDetail() {
           style={{ marginBottom: 12 }}
         />
       )}
-      <Button onClick={fromCustomerOrders ? () => nav(-1) : returnToList} style={{ marginBottom: 12 }}>
-        ← {fromCustomerOrders ? '返回客户订单' : '返回订单列表'}
-      </Button>
-      <Card
-        title={
-          <Space wrap>
-            订单 {o.orderNo}
-            <Tag>{ORDER_STATUS_LABEL[o.status]}</Tag>
-          </Space>
-        }
-        style={{ marginBottom: 16 }}
-      >
+      <PageHeader title={<>订单 {o.orderNo}</>} scope={<Tag>{ORDER_STATUS_LABEL[o.status]}</Tag>}
+        snapshot={false} actions={<>
+          <Button onClick={fromCustomerOrders ? () => nav(-1) : returnToList}>
+            ← {fromCustomerOrders ? '返回客户订单' : '返回订单列表'}
+          </Button>
+          <Button type="primary" onClick={save} loading={saving}>保存</Button>
+        </>} />
+      <Card className="crm-order-fields" style={{ marginBottom: 16 }}>
         <Form form={form} layout="vertical">
-          <Space wrap size="large">
+          <div className="contract-parties">
             <Form.Item label="签约姓名">
               <Input value={`${o.signedCustomerName ?? o.customer?.name}（${o.customer?.customerNo}）`} disabled style={{ width: 240 }} />
             </Form.Item>
@@ -249,8 +246,8 @@ export default function OrderDetail() {
             <Form.Item label="币种">
               <Input value={CURRENCY_LABEL[o.currency]} disabled style={{ width: 100 }} />
             </Form.Item>
-          </Space>
-          <Space wrap size="large">
+          </div>
+          <div className="contract-values">
             <Form.Item name="unitPrice" label="单价" rules={[{ required: true }]}>
               <InputNumber min={0} controls={false} style={{ width: 160 }} />
             </Form.Item>
@@ -269,16 +266,16 @@ export default function OrderDetail() {
             <Form.Item name="signedAt" label="签单时间">
               <Input type="date" style={{ width: 160 }} />
             </Form.Item>
-          </Space>
+          </div>
           <Form.Item name="remark" label="备注">
             <Input.TextArea rows={2} />
           </Form.Item>
-          <div style={{ marginBottom: 12, color: '#6b7280' }}>
-            应收 {fmtMoney(o.receivableAmount)} ｜ 已收 {fmtMoney(o.paidAmount)} ｜ 未收 {fmtMoney(o.unpaidAmount)} ｜ 退款 {fmtMoney(o.refundAmount)}
-          </div>
-          <Button type="primary" onClick={save} loading={saving}>
-            保存
-          </Button>
+          <dl className="contract-totals">
+            <div><dt>应收</dt><dd>{fmtMoney(o.receivableAmount)}</dd></div>
+            <div><dt>已收</dt><dd>{fmtMoney(o.paidAmount)}</dd></div>
+            <div><dt>未收</dt><dd>{fmtMoney(o.unpaidAmount)}</dd></div>
+            <div><dt>退款</dt><dd>{fmtMoney(o.refundAmount)}</dd></div>
+          </dl>
         </Form>
       </Card>
 

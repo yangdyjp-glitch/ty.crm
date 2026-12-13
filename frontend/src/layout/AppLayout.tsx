@@ -1,4 +1,4 @@
-import { Layout, Menu, Card } from 'antd'
+import { Layout, Menu } from 'antd'
 import { useEffect, useState } from 'react'
 import type { MenuProps } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -6,7 +6,6 @@ import { useAuth } from '../auth/AuthContext'
 import { ROLE_LABEL } from '../api/types'
 import ImpersonationBanner from '../components/ImpersonationBanner'
 import NotificationBell from '../components/NotificationBell'
-import PageHeader from '../components/PageHeader'
 import { HomeOutlined, DashboardOutlined, TeamOutlined, FileTextOutlined, WalletOutlined, AuditOutlined, AppstoreOutlined, ApartmentOutlined, BarChartOutlined, UserOutlined, HistoryOutlined, CalendarOutlined, RightOutlined } from '@ant-design/icons'
 import { crmBase, inPortal } from '../portal'
 import { CustomerOverviewRequests } from '../api/customerOverview'
@@ -68,10 +67,8 @@ export default function AppLayout() {
       .sort((a, b) => b.length - a.length)[0] ||
     (loc.pathname === '/' ? '/' : '')
 
-  // 列表页自动套统一页头 + 白卡片；仪表盘 / 客户详情保留自己的布局
   const current = NAV.find((n) => n.key !== '/' && loc.pathname.startsWith(n.key))
   const isDetail = loc.pathname.startsWith('/customers/') || loc.pathname.startsWith('/orders/')
-  const showHeader = !!current && !isDetail
 
   return (
     <Layout style={{ height: '100%' }}>
@@ -113,17 +110,8 @@ export default function AppLayout() {
       <Layout>
         <ImpersonationBanner />
         <header className="ty-topbar"><div className="ty-crumb"><HomeOutlined /><span>集团工作台</span><RightOutlined /><span>CRM</span><RightOutlined /><strong>{isDetail ? (loc.pathname.startsWith('/orders/') ? '订单详情' : '客户详情') : loc.pathname === '/customers' ? '客户列表' : current?.cn || '仪表盘'}</strong></div><span className="ty-day"><CalendarOutlined />{new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}</span></header>
-        <Layout.Content style={{ margin: 12, padding: 16, overflow: 'auto' }}>
-          {showHeader && loc.pathname !== '/customers' ? (
-            <>
-              <PageHeader eyebrow={current!.en} title={current!.cn} />
-              <Card className="crm-page-panel">
-                <Outlet context={overview} />
-              </Card>
-            </>
-          ) : (
-            <Outlet context={overview} />
-          )}
+        <Layout.Content className={loc.pathname === '/customers' ? undefined : 'crm-workspace'} style={{ margin: 12, padding: 16, overflow: 'auto' }}>
+          <Outlet context={overview} />
         </Layout.Content>
       </Layout>
     </Layout>

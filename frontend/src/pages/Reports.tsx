@@ -1,3 +1,4 @@
+import { ListPage } from '../components/PageHeader'
 import { useEffect, useState } from 'react'
 import { Card, DatePicker, Select, Space, Table, Tabs, message } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
@@ -154,8 +155,8 @@ export default function Reports() {
   }, [activeTab, period, year, month])
 
   const periodFilter = (
-    <Space style={{ marginBottom: 12 }} wrap>
-      <Select
+    <Space wrap><span>统计周期</span>
+      <Select aria-label="统计周期"
         value={period}
         style={{ width: 120 }}
         onChange={(v) => setPeriod(v)}
@@ -175,7 +176,8 @@ export default function Reports() {
   )
 
   return (
-    <Tabs
+    <ListPage title="报表" scope={activeTab === 'finance' ? '财务（分币种）' : '渠道 / 销售'}>
+    <Tabs tabBarExtraContent={periodFilter}
       activeKey={activeTab}
       onChange={setActiveTab}
       items={[
@@ -184,7 +186,6 @@ export default function Reports() {
           label: '财务（分币种）',
           children: (
             <>
-              {periodFilter}
               <Card title="公司现金总览（按币种）" size="small" style={{ marginBottom: 16 }}>
                 <Table<FinanceSummaryRow>
                   {...smallTableProps}
@@ -241,7 +242,6 @@ export default function Reports() {
           label: '渠道 / 销售',
           children: (
             <>
-              {periodFilter}
               <Card title="渠道统计" size="small" style={{ marginBottom: 16 }}>
                 <div style={{ color: '#64748b', fontSize: 12, marginBottom: 10 }}>
                   按订单签约时间统计，每笔订单仅计一次。单币种渠道显示一行，双币种渠道分行列示。
@@ -343,5 +343,6 @@ export default function Reports() {
         },
       ]}
     />
+    </ListPage>
   )
 }

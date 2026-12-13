@@ -1,3 +1,4 @@
+import { ListPage } from '../components/PageHeader'
 import { Tabs } from 'antd'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -12,15 +13,12 @@ export default function PaymentsAndRefunds() {
   const activeKey = searchParams.get('tab') === 'refunds' ? 'refunds' : 'payments'
 
   return (
+    <ListPage title="收款 / 退款" scope={activeKey === 'payments' ? '收款' : '退款'}
+      actions={<div ref={setCreateButtonContainer} />}>
     <Tabs
       className="payments-refunds-tabs"
       activeKey={activeKey}
-      tabBarExtraContent={
-        <>
-          <div ref={setCreateButtonContainer} />
-          <CustomerSearch value={search} onChange={setSearch} />
-        </>
-      }
+      tabBarExtraContent={<CustomerSearch value={search} onChange={setSearch} />}
       onChange={(key) => setSearchParams(key === 'refunds' ? { tab: 'refunds' } : {})}
       items={[
         {
@@ -39,6 +37,7 @@ export default function PaymentsAndRefunds() {
         },
       ]}
     />
+    </ListPage>
   )
 }
 

@@ -1,3 +1,4 @@
+import './workspace.css'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { Component, lazy, Suspense, type ReactNode } from 'react'
 import { useAuth } from './auth/AuthContext'

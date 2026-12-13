@@ -1,3 +1,4 @@
+import { ListPage } from '../components/PageHeader'
 import { useEffect, useState } from 'react'
 import {
   Button,
@@ -93,8 +94,10 @@ export default function Products() {
   }
 
   return (
-    <div>
-      <Button type="primary" style={{ marginBottom: 16 }} onClick={() => openForm()}>新增项目</Button>
+    <ListPage title="项目管理" count={loading ? null : rows.length + ' 个项目'}
+      actions={<>
+      <Button type="primary" onClick={() => openForm()}>新增项目</Button>
+      </>}>
       <Table<ProductRow>
         {...scrollTableProps}
         rowKey="id"
@@ -138,6 +141,6 @@ export default function Products() {
           )}
         </Form>
       </Modal>
-    </div>
+    </ListPage>
   )
 }
