@@ -290,6 +290,8 @@ function CommissionList({pending}:{pending:boolean}) {
     <>
       <Space style={{ marginBottom: 16 }}>
         <Select
+          aria-label="按结算状态筛选" popupMatchSelectWidth={218}
+          className="crm-filter-trigger" classNames={{ popup: { root: 'crm-filter-menu' } }} listItemHeight={36} listHeight={324}
           allowClear
           placeholder="状态筛选"
           style={{ width: 160 }}

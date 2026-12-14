@@ -439,6 +439,7 @@ export default function Orders() {
       dataIndex: 'signedAt',
       width: ORDER_COL.date,
       filters: signedMonthFilters,
+      filterSearch: signedMonthFilters.length >= 9,
       onFilter: (value, order) => signedMonthValue(order) === value,
       render: fmtDate,
     },

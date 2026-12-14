@@ -2,6 +2,7 @@ import { ListPage } from '../components/PageHeader'
 import { useEffect, useState } from 'react'
 import { Card, DatePicker, Select, Space, Table, Tabs, message } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
+import 'dayjs/locale/zh-cn'
 import client from '../api/client'
 import { apiErrorMessage } from '../api/errors'
 import {
@@ -157,6 +158,7 @@ export default function Reports() {
   const periodFilter = (
     <Space wrap><span>统计周期</span>
       <Select aria-label="统计周期"
+        className="crm-filter-trigger" classNames={{ popup: { root: 'crm-filter-menu' } }} listItemHeight={36} listHeight={324} popupMatchSelectWidth={218}
         value={period}
         style={{ width: 120 }}
         onChange={(v) => setPeriod(v)}
@@ -167,10 +169,12 @@ export default function Reports() {
         ]}
       />
       {period === 'year' && (
-        <DatePicker picker="year" value={year} allowClear={false} onChange={(v) => setYear(v || dayjs())} />
+        <DatePicker className="crm-filter-trigger" classNames={{ popup: { root: 'crm-filter-calendar' } }}
+          aria-label="统计年份" picker="year" value={year} allowClear={false} onChange={(v) => setYear(v || dayjs())} />
       )}
       {period === 'month' && (
-        <DatePicker picker="month" value={month} allowClear={false} onChange={(v) => setMonth(v || dayjs())} />
+        <DatePicker className="crm-filter-trigger" classNames={{ popup: { root: 'crm-filter-calendar' } }}
+          aria-label="统计月份" picker="month" value={month} allowClear={false} onChange={(v) => setMonth(v || dayjs())} />
       )}
     </Space>
   )

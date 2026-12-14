@@ -192,6 +192,7 @@ export default function Refunds({ search, createButtonContainer }: {
             dataIndex: 'completedAt',
             width: COL.datetime,
             filters: arrivalMonthFilters,
+            filterSearch: arrivalMonthFilters.length >= 9,
             onFilter: (value, r) => arrivalMonthValue(r) === String(value),
             render: (t: string | null, r: RefundRow) => r.status === 'REFUNDED' ? (t ? fmtDate(t) : '日期未填') : '—',
           },

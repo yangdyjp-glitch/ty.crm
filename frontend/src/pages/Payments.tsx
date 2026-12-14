@@ -282,6 +282,7 @@ export default function Payments({ search, createButtonContainer }: {
             dataIndex: 'confirmedAt',
             width: COL.date,
             filters: arrivalMonthFilters,
+            filterSearch: arrivalMonthFilters.length >= 9,
             onFilter: (value, r) => arrivalMonthValue(r) === value,
             render: (t: string, r: PaymentRow) => (r.confirmStatus === 'CONFIRMED' ? (t ? fmtDate(t) : '日期未填') : '—'),
           },

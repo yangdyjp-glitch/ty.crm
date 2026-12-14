@@ -754,11 +754,13 @@ function Directory() {
           style={{ width: 302 }}
         />
         <label>销售<Select aria-label="按负责销售筛选" mode="multiple" maxTagCount="responsive" placeholder="全部"
+          className="crm-filter-trigger" classNames={{ popup: { root: 'crm-filter-menu' } }} listItemHeight={36} listHeight={324}
           allowClear showSearch optionFilterProp="label" popupMatchSelectWidth={220}
           options={ownerFilters.map(o=>({label:o.text,value:o.value}))} value={filters.sales||[]}
           onChange={values=>quickFilter('sales',values)} /></label>
         <label>状态<Select aria-label="按客户状态筛选" mode="multiple" maxTagCount="responsive" placeholder="全部"
-          allowClear optionFilterProp="label" popupMatchSelectWidth={196}
+          className="crm-filter-trigger" classNames={{ popup: { root: 'crm-filter-menu' } }} listItemHeight={36} listHeight={324}
+          allowClear optionFilterProp="label" popupMatchSelectWidth={220}
           options={Object.entries(CUSTOMER_STATUS_LABEL).map(([value,label])=>({value,label}))}
           value={filters.statuses||[]} onChange={values=>quickFilter('statuses',values)} /></label>
         {preview.toggle}

@@ -1,0 +1,109 @@
+/* Keep the CRM editor controls and action menus separate from list filters. */
+.ant-dropdown .ant-table-filter-dropdown,
+.ant-select-dropdown.crm-filter-menu,
+.ant-picker-dropdown.crm-filter-calendar .ant-picker-panel-container {
+  --filter-ink: #213747;
+  --filter-accent: #79304f;
+  --filter-active: #f7eaf0;
+  --filter-hover: #fbf5f8;
+  --filter-rule: #e2e7eb;
+  border: 1px solid #d9e1e5;
+  border-radius: 11px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 3px 6px #18304408, 0 10px 30px #1933471c;
+  font: 400 14px/1.45 var(--desk-ui);
+  font-variant-numeric: tabular-nums;
+}
+.ant-dropdown .ant-table-filter-dropdown {
+  min-width: 218px;
+  max-width: min(360px, calc(100vw - 24px));
+}
+.ant-dropdown .ant-table-filter-dropdown:has(.ant-table-filter-dropdown-search) { min-width: 252px; }
+.ant-dropdown .ant-table-filter-dropdown .ant-table-filter-dropdown-search {
+  padding: 8px 8px 0;
+  border-bottom: none;
+}
+.ant-dropdown .ant-table-filter-dropdown-search .ant-input-affix-wrapper {
+  height: 34px;
+  border-radius: 6px;
+  box-shadow: none;
+  padding-inline: 10px;
+}
+.ant-dropdown .ant-table-filter-dropdown-search .ant-input-prefix { color: #586c7c; margin-inline-end: 7px; }
+.ant-dropdown .ant-table-filter-dropdown-search input::placeholder { color: #627484; }
+.ant-select-dropdown.crm-filter-menu,
+.ant-dropdown .ant-table-filter-dropdown .ant-dropdown-menu {
+  padding: 5px;
+}
+.ant-dropdown .ant-table-filter-dropdown .ant-dropdown-menu {
+  border-radius: 10px;
+  max-height: min(294px, 45vh);
+  box-shadow: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5da transparent;
+}
+.ant-select-dropdown.crm-filter-menu .ant-select-item,
+.ant-dropdown .ant-table-filter-dropdown .ant-dropdown-menu-item {
+  min-height: 36px;
+  padding: 7px 10px;
+  margin: 0;
+  line-height: 22px;
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--filter-ink);
+}
+.ant-dropdown .ant-table-filter-dropdown .ant-dropdown-menu-title-content {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ant-select-dropdown.crm-filter-menu .ant-select-item-option-active:not(.ant-select-item-option-disabled),
+.ant-dropdown .ant-table-filter-dropdown .ant-dropdown-menu-item:is(:hover,.ant-dropdown-menu-item-active) {
+  background-color: var(--filter-hover);
+}
+.ant-select-dropdown.crm-filter-menu .ant-select-item-option-selected:not(.ant-select-item-option-disabled),
+.ant-dropdown .ant-table-filter-dropdown .ant-dropdown-menu-item.ant-dropdown-menu-item-selected {
+  background-color: var(--filter-active);
+  color: var(--filter-accent);
+  font-weight: 600;
+}
+.ant-select-dropdown.crm-filter-menu .ant-select-item-option-state { color: var(--filter-accent); }
+.ant-select-dropdown.crm-filter-menu .ant-select-item { padding-right: 15px; }
+.ant-select-dropdown.crm-filter-menu .ant-select-item-option-selected:not(:has(.ant-select-item-option-state))::after {
+  content: "";
+  align-self: center;
+  width: 11px;
+  height: 6px;
+  margin-inline: 9px 2px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+.ant-dropdown .ant-table-filter-dropdown .ant-table-filter-dropdown-btns {
+  padding: 7px 9px;
+  border-top-color: var(--filter-rule);
+}
+.ant-dropdown .ant-table-filter-dropdown-btns .ant-btn { min-height: 28px; border-radius: 6px; }
+.ant-dropdown .ant-table-filter-dropdown-btns .ant-btn-primary { min-width: 60px; }
+.ant-table-wrapper .ant-table-thead .ant-table-filter-trigger {
+  border-radius: 5px;
+  color: #61727d;
+}
+.ant-table-wrapper .ant-table-thead .ant-table-filter-trigger:is(:hover,.ant-dropdown-open,:focus-visible) {
+  color: #79304f;
+  background: #eedbe4;
+}
+.ant-table-wrapper .ant-table-thead .ant-table-filter-trigger.active { color: white; background: #853b5b; }
+.ant-select.crm-filter-trigger, .ant-picker.crm-filter-trigger { border-radius: 7px; }
+.ant-select.crm-filter-trigger.ant-select-open, .ant-picker.crm-filter-trigger.ant-picker-focused {
+  border-color: #853b5b;
+  box-shadow: 0 0 0 3px #853b5b14;
+}
+.ant-picker-dropdown.crm-filter-calendar .ant-picker-header { padding-inline: 14px; border-bottom-color: var(--filter-rule); }
+.ant-picker-dropdown.crm-filter-calendar .ant-picker-body { padding: 8px; }
+.ant-picker-dropdown.crm-filter-calendar .ant-picker-cell .ant-picker-cell-inner { border-radius: 6px; }
+.ant-picker-dropdown.crm-filter-calendar .ant-picker-cell-in-view:not(.ant-picker-cell-disabled,.ant-picker-cell-selected):hover .ant-picker-cell-inner {
+  background: var(--filter-active);
+  color: var(--filter-accent);
+}
