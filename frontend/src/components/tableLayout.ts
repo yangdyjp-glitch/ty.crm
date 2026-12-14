@@ -34,7 +34,7 @@ export const scrollTableProps = {
   ...pageTableProps,
   pagination: false as const,
   // 表头和表体使用相同的可用宽度，列宽之和超出时在表内滚动。
-  scroll: { x: '100%', y: 'calc(100vh - 320px)' },
+  scroll: { x: '100%', y: 'max(160px, calc(100vh - var(--crm-table-offset, 320px)))' },
 }
 
 export const smallTableProps = {

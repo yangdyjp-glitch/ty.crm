@@ -148,7 +148,6 @@ interface ImportSummary {
 }
 
 const UNASSIGNED_FILTER = '__UNASSIGNED__'
-const listBodyHeight = () => Math.max(160, window.innerHeight - 287)
 const COL = {no:102,date:108,person:134,source:164,status:128,action:166} as const
 const customerStatusCssVars = (status: string) => {
   const style = CUSTOMER_STATUS_STYLE[status]
@@ -251,13 +250,29 @@ function Directory() {
   const [editForm] = Form.useForm<CustomerFormValues>()
   const [editSourceCat, setEditSourceCat] = useState<SourceCategory>('SELF')
   const [inlineUpdatingId, setInlineUpdatingId] = useState<number | null>(null)
-  const [bodyHeight, setBodyHeight] = useState(listBodyHeight)
+  const [bodyHeight, setBodyHeight] = useState(320)
   useEffect(() => {
     // Load the detail UI while browsing the list. Customer data is requested on navigation.
     void import('./CustomerDetail').catch(() => {})
-    const resize = () => setBodyHeight(listBodyHeight())
-    window.addEventListener('resize', resize)
-    return () => window.removeEventListener('resize', resize)
+  }, [])
+  useLayoutEffect(() => {
+    // Ant's virtual list needs a pixel height. Measure the actual space below the
+    // header so a wrapped toolbar or an impersonation banner also fits.
+    const grid = table.current?.nativeElement
+    const content = grid?.closest('main')
+    const heading = grid?.querySelector('.ant-table-header')
+    if (!content || !heading) return
+    const resize = () => {
+      const start = heading.getBoundingClientRect().bottom - content.getBoundingClientRect().top + content.scrollTop
+      const padding = parseFloat(getComputedStyle(content).paddingBottom)
+      setBodyHeight(Math.max(160, Math.floor(content.clientHeight - start - padding - 4)))
+    }
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(content)
+    observer.observe(heading)
+    content.querySelectorAll('.ty-crm-pagehead, .ty-customers-tools').forEach(el => observer.observe(el))
+    return () => observer.disconnect()
   }, [])
   const watchedName = Form.useWatch('name', form)
   const watchedSource = Form.useWatch('sourceCategory', form)

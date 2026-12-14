@@ -78,6 +78,36 @@
 .crm-auth .ant-typography { color: var(--desk-meta); margin-bottom: 24px; }
 .crm-auth .ant-btn { min-height: 38px; }
 .crm-workspace :is(a,button):focus-visible { outline: 2px solid #924765; outline-offset: 2px; }
+/* Desktop navigation and headings keep their normal control and type sizes. */
+@media (min-width: 981px) {
+  .crm .ty-topbar { height:48px; min-height:48px; }
+  .crm .ant-layout-content { padding-top:12px !important; }
+  .crm .crm-heading, .crm .ant-layout-content .customer-directory .ty-crm-pagehead {
+    min-height:44px;
+    row-gap:6px;
+    margin-bottom:10px !important;
+  }
+  .crm .ant-layout-content .customer-directory .ty-customers-tools {
+    min-height:52px;
+    padding-block:7px;
+    flex-wrap:wrap !important;
+  }
+  .crm-data-panel:has(> .ant-tabs), .crm-record > .ant-tabs { padding-top:8px; }
+  .crm-workspace .ant-tabs-top > .ant-tabs-nav { min-height:40px; margin-bottom:8px; }
+  .crm-workspace .ant-tabs-tab { padding-block:7px 9px; }
+  .crm-workspace .ant-tabs-extra-content { padding-bottom:4px; }
+  .crm-facts { margin-bottom:10px; }
+  .crm-workspace .crm-facts > .ant-card-body { padding-block:16px; }
+
+  /* Reserve the toolbar, table headings and bottom padding above/below the scroll area. */
+  .crm-data-panel { --crm-table-offset:212px; }
+  .crm-data-panel:has(> .ant-tabs) { --crm-table-offset:252px; }
+  .crm-data-panel .settlement-list-table { --crm-table-offset:300px; }
+  .crm-data-panel :is(.full-height-list-table,.orders-list-table) .ant-table-body {
+    min-height:max(160px, calc(100vh - var(--crm-table-offset)));
+  }
+  .crm .ant-layout-content .peek-frame .peek-panel { max-height:calc(100dvh - 216px); }
+}
 @media (max-width: 1230px) {
   .contract-values { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .contract-parties { grid-template-columns: repeat(2,minmax(0,1fr)); }
