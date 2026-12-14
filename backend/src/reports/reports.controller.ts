@@ -14,6 +14,12 @@ export class ReportsController {
     return this.reports.dashboard(user);
   }
 
+  @Get('channel-records')
+  @Roles(UserRole.ADMIN)
+  channelRecords(@Query() q: { channel?: string; kind?: string; page?: string }) {
+    return this.reports.channelRecords(q);
+  }
+
   @Get('finance')
   @Roles(UserRole.ADMIN)
   finance(

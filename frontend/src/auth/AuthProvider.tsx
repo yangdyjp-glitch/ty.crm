@@ -194,7 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status={denied ? '403' : 'warning'}
       title={denied ? '当前账号没有 CRM 访问权限' : '暂时无法确认 CRM 登录状态'}
       extra={[
-        <Button key="home" href="/">返回 TYAI</Button>,
+        <Button key="home" href="/?view=workspace">返回 TYAI</Button>,
         <Button key="retry" onClick={() => { setAccess('checking'); setRetry(n => n + 1) }}>重试</Button>,
       ]}
     />

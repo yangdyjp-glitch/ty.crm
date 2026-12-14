@@ -182,6 +182,60 @@ export class ReportsService {
     return points;
   }
 
+  // Mirror rowForSource below. Attribution follows the current customer,
+  // including when a former channel has been retired. Count every order.
+  async channelRecords({ channel, kind, page = '1' }: { channel?: string; kind?: string; page?: string }) {
+    if (typeof channel !== 'string' || !['customers', 'orders'].includes(kind ?? '') ||
+        typeof page !== 'string' || !/^[1-9]\d{0,6}$/.test(page)) {
+      throw new BadRequestException('请指定渠道、明细类型和有效页码');
+    }
+    const key = /^(acq|channel):([1-9]\d{0,9})$/.exec(channel);
+    const source: Prisma.CustomerWhereInput = { deletedAt: null };
+    if (key && Number(key[2]) <= 2147483647) {
+      const id = Number(key[2]);
+      if (key[1] === 'acq') {
+        source.sourceCategory = 'SELF';
+        source.acquisitionChannelId = id;
+        source.acquisitionChannel = { deletedAt: null };
+      } else {
+        source.sourceCategory = { not: 'SELF' };
+        source.channelId = id;
+        source.channel = { deletedAt: null };
+      }
+    } else if (channel === 'missing:自获取') {
+      source.sourceCategory = 'SELF';
+      source.OR = [{ acquisitionChannelId: null }, { acquisitionChannel: { deletedAt: { not: null } } }];
+    } else if (channel === 'missing:个人第三方' || channel === 'missing:企业第三方') {
+      source.sourceCategory = channel === 'missing:个人第三方' ? 'INDIVIDUAL_THIRD_PARTY' : 'ENTERPRISE_THIRD_PARTY';
+      source.OR = [{ channelId: null }, { channel: { deletedAt: { not: null } } }];
+    } else {
+      throw new BadRequestException('无效的渠道分类');
+    }
+
+    const paging = { take: 25, skip: (Number(page) - 1) * 25 };
+    const customer = { id: true, customerNo: true, name: true, realName: true } as const;
+    if (kind === 'customers') {
+      const [total, items] = await this.prisma.$transaction([
+        this.prisma.customer.count({ where: source }),
+        this.prisma.customer.findMany({
+          where: source, ...paging, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { ...customer, createdAt: true, mainStatus: true },
+        }),
+      ], { isolationLevel: 'RepeatableRead' });
+      return { total, items };
+    }
+    const where = { deletedAt: null, customer: source };
+    const [total, items] = await this.prisma.$transaction([
+      this.prisma.order.count({ where }),
+      this.prisma.order.findMany({
+        where, ...paging, orderBy: [{ signedAt: 'desc' }, { id: 'desc' }],
+        select: { id: true, orderNo: true, signedAt: true, signedCustomerName: true, status: true,
+          customer: { select: customer }, product: { select: { name: true } } },
+      }),
+    ], { isolationLevel: 'RepeatableRead' });
+    return { total, items };
+  }
+
   private async channelLeadStats() {
     const [customers, signedOrders, channels, acquisitionChannels] = await Promise.all([
       this.prisma.customer.findMany({

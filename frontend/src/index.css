@@ -298,6 +298,7 @@ td.ant-table-cell[align='right'] {
   min-height: calc(100vh - 350px);
 }
 .orders-list-table .ant-table-cell {
+  white-space: nowrap !important;
   padding-left: 10px !important;
   padding-right: 10px !important;
 }

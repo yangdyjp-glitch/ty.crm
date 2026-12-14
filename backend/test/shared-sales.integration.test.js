@@ -272,4 +272,35 @@ test('shared sales end-to-end with real PostgreSQL', { skip: !url }, async (t) =
       assert.equal(row.signedCustomerName ?? row.order?.signedCustomerName, '签约时姓名');
     }
   });
+  await t.test('channel drilldowns match all dashboard buckets, including retired sources and repeated orders', async () => {
+    const same = await db.acquisitionChannel.create({ data: { name: channels[0].name } });
+    const deletedAt = new Date();
+    await db.acquisitionChannel.update({ where: { id: acquisition.id }, data: { deletedAt } });
+    await db.channel.update({ where: { id: channels[1].id }, data: { deletedAt } });
+    await db.customer.createMany({ data: Array.from({ length: 28 }, (_, i) => ({
+      name: '测试' + i, customerNo: 'BUCKET' + i, sourceCategory: 'SELF',
+      acquisitionChannelId: same.id, enteredById: market.id, deletedAt: i === 0 ? deletedAt : null,
+    })) });
+    const clients = await db.customer.findMany({ where: { acquisitionChannelId: same.id }, orderBy: { id: 'asc' } });
+    for (const [index, customerId] of [clients[0].id, clients[1].id, clients[1].id, clients[1].id].entries()) {
+      await db.order.create({ data: {
+        orderNo: 'BUCKET' + index, customerId, productId: product.id, currency: 'CNY',
+        signedAt: new Date('2021-01-01'), fundSettlementMode: 'COMPANY_DIRECT', deletedAt: index === 3 ? deletedAt : null,
+        originalPrice: 100, receivableAmount: 100, paidAmount: 10, unpaidAmount: 90,
+      } });
+    }
+    const rows = await reports.channelLeadStats();
+    for (const row of rows) {
+      for (const [kind, expected] of [['customers',row.customerCount],['orders',row.signedCount]]) {
+        const details = await reports.channelRecords({ channel:row.key, kind });
+        assert.equal(details.total, expected, row.key);
+        assert.equal(details.items.length, Math.min(25,expected));
+      }
+    }
+    const channel = 'acq:' + same.id;
+    assert.equal((await reports.channelRecords({channel, kind:'customers', page:'2'})).items.length, 2);
+    const orders = await reports.channelRecords({channel, kind:'orders'});
+    assert.deepEqual(orders.items.map(o=>o.customer.id), [clients[1].id,clients[1].id]);
+    await assert.rejects(reports.channelRecords({channel:'missing:any',kind:'customers'}), rejectsStatus(400));
+  });
 });

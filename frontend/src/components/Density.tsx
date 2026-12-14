@@ -2,9 +2,10 @@ import { useLayoutEffect, useState } from 'react'
 
 const sizes = [[38,'紧凑'],[46,'标准'],[54,'舒展']] as const
 
-export function Density({ account }: { account: string | number }) {
+export function Density({ account, canAdjust }: { account: string | number; canAdjust: boolean }) {
   const key = 'tyai:crm:density:' + account
   const [size, setSize] = useState(() => {
+    if (!canAdjust) return 46
     try {
       const saved = Number(localStorage.getItem(key))
       return sizes.find(([height]) => height === saved)?.[0] ?? 46
@@ -12,9 +13,10 @@ export function Density({ account }: { account: string | number }) {
   })
   useLayoutEffect(() => {
     const root = document.documentElement
-    root.dataset.tyDensity = String(size)
+    root.dataset.tyDensity = String(canAdjust ? size : 46)
     return () => { delete root.dataset.tyDensity }
-  }, [size])
+  }, [size, canAdjust])
+  if (!canAdjust) return null
   return <div className="ty-density" role="group" aria-label="列表密度">
     <span>密度</span>
     {sizes.map(([height, label]) =>

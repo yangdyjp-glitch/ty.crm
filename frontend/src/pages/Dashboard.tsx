@@ -1,9 +1,10 @@
+import { Link, useSearchParams } from 'react-router-dom'
 import PageHead from '../components/PageHeader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button, Card, Col, Row, Segmented, Table, Tag, type TableColumnsType } from 'antd'
 import client from '../api/client'
 import { apiErrorMessage } from '../api/errors'
-import { CURRENCY_LABEL, CUSTOMER_STATUS_LABEL, CUSTOMER_STATUS_STYLE, fmtMoney } from '../api/types'
+import { CURRENCY_LABEL, CUSTOMER_STATUS_LABEL, CUSTOMER_STATUS_STYLE, fmtMoney, ORDER_STATUS_LABEL, fmtDate } from '../api/types'
 import { moneyIn, moneyOut } from '../api/money'
 import { COL, smallTableProps } from '../components/tableLayout'
 import { sortChannelLeadStats } from '../utils/channelSort'
@@ -120,6 +121,69 @@ function MoneyByCurrency({
   )
 }
 
+type ChannelCustomer = { id: number; customerNo: string; realName?: string | null; name: string }
+type ChannelRecord = (ChannelCustomer & { createdAt: string; mainStatus: string }) | {
+  id: number; orderNo: string; signedAt: string; signedCustomerName?: string | null
+  status: string; product: { name: string }; customer: ChannelCustomer
+}
+
+function channelCount(kind: 'customers' | 'orders') {
+  return (value: number, row: LeadCountRow) => row.key ? (
+    <Link to={'?' + new URLSearchParams({ channel: row.key, kind })}
+      aria-label={row.type + ' · ' + row.name + (kind === 'customers' ? '客户线索 ' : '签约订单 ') + value}
+      style={{ textDecoration: 'underline', textUnderlineOffset: 3, padding: '6px 0 6px 12px' }}>
+      {value}
+    </Link>
+  ) : value
+}
+
+function ChannelRecords({ row, kind }: { row: LeadCountRow; kind: 'customers' | 'orders' }) {
+  const [params, setParams] = useSearchParams()
+  const page = Number(params.get('page') || 1)
+  const [data, setData] = useState<{ total: number; items: ChannelRecord[] }>()
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const orders = kind === 'orders'
+  useEffect(() => {
+    const controller = new AbortController()
+    setError('')
+    setData(undefined)
+    void client.get<{ total: number; items: ChannelRecord[] }>('/reports/channel-records', {
+      params: { channel: row.key, kind, page }, noCache: true, signal: controller.signal,
+    }).then(response => { if (!controller.signal.aborted) setData(response.data) })
+      .catch(err => { if (!controller.signal.aborted) setError(apiErrorMessage(err, '渠道明细加载失败')) })
+    return () => controller.abort()
+  }, [row.key, kind, page, retry])
+  const count = data?.total ?? (orders ? row.signedCount : row.customerCount)
+  const customerLink = (_: unknown, record: ChannelRecord) => {
+    const c = 'customer' in record ? record.customer : record
+    return <Link to={'/customers/' + c.id}>{('signedCustomerName' in record && record.signedCustomerName) || c.realName || c.name}</Link>
+  }
+  const columns: TableColumnsType<ChannelRecord> = orders ? [
+    { title: '订单号', dataIndex: 'orderNo', render: (no, r) => <Link to={'/orders/' + r.id}>{no}</Link> },
+    { title: '签约姓名', render: customerLink },
+    { title: '项目', dataIndex: ['product', 'name'] },
+    { title: '签约时间', dataIndex: 'signedAt', render: fmtDate },
+    { title: '状态', dataIndex: 'status', render: v => ORDER_STATUS_LABEL[v] || v },
+  ] : [
+    { title: '客户编号', dataIndex: 'customerNo' },
+    { title: '客户姓名', render: customerLink },
+    { title: '客户称呼', dataIndex: 'name' },
+    { title: '登记时间', dataIndex: 'createdAt', render: fmtDate },
+    { title: '状态', dataIndex: 'mainStatus', render: v => CUSTOMER_STATUS_LABEL[v] || v },
+  ]
+  return <>
+    <PageHead title={orders ? '签约订单' : '客户线索'} />
+    <Card title={row.type + ' · ' + row.name + ' · ' + count + (orders ? ' 单' : ' 位')}
+      extra={<Link to="/">返回数据总览</Link>}>
+      {error ? <Alert type="error" message={error} action={<Button onClick={() => setRetry(n => n + 1)}>重试</Button>} /> :
+        <Table<ChannelRecord> rowKey="id" loading={!data} dataSource={data?.items} columns={columns}
+          pagination={{ pageSize: 25, current: page, total: count, showSizeChanger: false,
+            onChange: n => setParams({ channel: row.key!, kind, page: String(n) }) }} />}
+    </Card>
+  </>
+}
+
 function LeadCountTable({
   rows,
   rowKey,
@@ -145,9 +209,9 @@ function LeadCountTable({
         ...extraColumns,
         { title: nameTitle, dataIndex: 'name', width: COL.name },
         ...(showCustomerCount
-          ? [{ title: '客户线索数', dataIndex: 'customerCount', width: COL.count, align: 'right' as const }]
+          ? [{ title: '客户线索数', dataIndex: 'customerCount', width: COL.count, align: 'right' as const, render: channelCount('customers') }]
           : []),
-        { title: '签约数', dataIndex: 'signedCount', width: COL.count, align: 'right' },
+        { title: '签约数', dataIndex: 'signedCount', width: COL.count, align: 'right', render: channelCount('orders') },
         ...(showSharedCounts ? [
           { title: '其中共同客户', dataIndex: 'sharedCustomerCount', width: COL.count, align: 'right' as const },
           { title: '其中共同签约', dataIndex: 'sharedSignedCount', width: COL.count, align: 'right' as const },
@@ -286,6 +350,7 @@ function TrendChart({ rows }: { rows: TrendPoint[] }) {
 }
 
 export default function Dashboard() {
+  const [params] = useSearchParams()
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -354,6 +419,11 @@ export default function Dashboard() {
     const c = data.counts
     const trendRows = (data.trend || []).slice(-trendDays)
     const channelLeadStats = sortChannelLeadStats(data.leadStats?.channels)
+    const channel = channelLeadStats.find(row => row.key === params.get('channel'))
+    const kind = params.get('kind')
+    if (channel && (kind === 'orders' || kind === 'customers')) {
+      return <ChannelRecords key={channel.key + kind} row={channel} kind={kind} />
+    }
     const cards: [string, number, string, string][] = [
       ['客户总数', c.custTotal, '位', '#773453'],
       ['今日新增', c.newToday, '', '#773453'],

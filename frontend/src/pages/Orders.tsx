@@ -123,10 +123,10 @@ const ORDER_COL = {
   date: COL.date,
   person: COL.person,
   sales: COL.person,
-  project: 170,
-  currency: COL.currency,
+  project: 228,
+  currency: 74,
   money: 112,
-  quantity: 72,
+  quantity: 98,
   status: 96,
   action: 240,
 } as const
@@ -559,6 +559,7 @@ export default function Orders() {
     return <div {...(active ? preview.frame : {})}>
       <Table<OrderRow>
         {...scrollTableProps}
+        scroll={{ ...scrollTableProps.scroll, x: 'max-content' }}
         className="orders-list-table"
         rowKey="id"
         onRow={row => ({tabIndex:0, 'data-peek-key':row.id})}
