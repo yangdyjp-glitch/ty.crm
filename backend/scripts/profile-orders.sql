@@ -5,10 +5,13 @@ BEGIN
  CREATE OR REPLACE VIEW crm.profile_sync_orders AS
  SELECT o."orderNo" AS order_no, coalesce(nullif(o."signedCustomerName",''),nullif(c."realName",''),c.name) AS student_name,
  p.name AS product, coalesce(p.category,'') AS category,
- coalesce(nullif(cm."channelNameSnapshot",''),nullif(c."channelNameSnapshot",''),ch.name,a.name,'') AS channel,
+ -- Service attribution follows the current customer. Settled commissions keep their own snapshot.
+ coalesce(ch.name,nullif(cm."channelNameSnapshot",''),nullif(c."channelNameSnapshot",''),a.name,'') AS channel,
  to_char((o."signedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo','YYYY-MM-DD') AS signed_day,
  ARRAY(SELECT l."serviceId" FROM crm."OrderProfileService" l WHERE l."orderId"=o.id ORDER BY l."serviceId") AS service_ids,
- CASE WHEN p.category='授课' THEN o.quantity END AS teaching_units, o.id AS order_id, o.status::text AS order_status
+ CASE WHEN p.category='授课' THEN o.quantity END AS teaching_units, o.id AS order_id, o.status::text AS order_status,
+ CASE WHEN c."sourceCategory" <> 'SELF' AND ch."deletedAt" IS NULL AND ch."cooperationStatus" <> 'TERMINATED'
+      THEN ch."channelNo" END AS channel_no
  FROM crm."Order" o JOIN crm."Customer" c ON c.id=o."customerId" AND c."deletedAt" IS NULL
  JOIN crm."Product" p ON p.id=o."productId" LEFT JOIN crm."Channel" ch ON ch.id=c."channelId"
  LEFT JOIN crm."AcquisitionChannel" a ON a.id=c."acquisitionChannelId"
@@ -48,6 +51,10 @@ BEGIN
    INSERT INTO crm."OrderProfileService" ("orderId","serviceId") VALUES (oid,p_service) ON CONFLICT DO NOTHING;
    GET DIAGNOSTICS added = ROW_COUNT;
    IF added=1 THEN
+     -- Both applications use this entry point. A channel conflict rolls back the link as well.
+     IF to_regprocedure('sprofile.apply_order_channel(text,text,text)') IS NOT NULL THEN
+       PERFORM sprofile.apply_order_channel(p_no,p_service,p_actor);
+     END IF;
      INSERT INTO crm."AuditLog" ("relatedType","relatedId",action,"newValue",reason)
        VALUES ('Order',oid,'LINK_PROFILE_SERVICE',p_service,p_actor);
    END IF;

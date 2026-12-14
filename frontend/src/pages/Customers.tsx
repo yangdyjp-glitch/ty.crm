@@ -901,7 +901,10 @@ function Directory() {
             </Form.Item>
           ) : (
             <Form.Item name="channelId" label="第三方渠道" rules={[{ required: true }]}>
-              <Select options={channels.filter((c) => (editSourceCat === 'INDIVIDUAL_THIRD_PARTY' ? c.channelType === 'INDIVIDUAL' : c.channelType === 'ENTERPRISE')).map((c) => ({ value: c.id, label: c.name }))} />
+              <Select
+                labelRender={({ value, label }) => label ?? (value === editCust?.channel?.id ? editCust?.channel?.name : value)}
+                options={channels.filter((c) => (editSourceCat === 'INDIVIDUAL_THIRD_PARTY' ? c.channelType === 'INDIVIDUAL' : c.channelType === 'ENTERPRISE')).map((c) => ({ value: c.id, label: c.name }))}
+              />
             </Form.Item>
           )}
         </Form>

@@ -112,6 +112,11 @@ const canConfirmPayment = (r: CommissionRow) =>
   Number(r.payableAmount) > Number(r.paidAmount) &&
   !r.suspended
 
+// Keep the original settlement snapshot and its filter key for audit.
+function settlementChannelLabel(name?: string | null) {
+  return name === '行知学园（大连、广州）' ? '行知学园（历史分成）' : name
+}
+
 function filterValue(v: unknown) {
   return v == null || v === '' ? EMPTY_FILTER : String(v)
 }
@@ -249,7 +254,7 @@ function CommissionList({pending}:{pending:boolean}) {
   const visibleCommissions = useMemo(() => filterByCustomer(data.items, search), [data.items, search])
   const visibleAccounts = useMemo(() => filterByCustomer(cashData.items, search), [cashData.items, search])
   const settlementChannelFilters = useMemo(
-    () => uniqueFilters(data.items, (r) => r.channelNameSnapshot),
+    () => uniqueFilters(data.items, (r) => r.channelNameSnapshot, (r) => settlementChannelLabel(r.channelNameSnapshot)),
     [data.items],
   )
   const settlementFundModeFilters = useMemo(
@@ -261,7 +266,7 @@ function CommissionList({pending}:{pending:boolean}) {
     [data.items],
   )
   const cashChannelFilters = useMemo(
-    () => uniqueFilters(cashData.items, (r) => r.channelName),
+    () => uniqueFilters(cashData.items, (r) => r.channelName, (r) => settlementChannelLabel(r.channelName)),
     [cashData.items],
   )
   const cashRebateStatusFilters = useMemo(
@@ -319,6 +324,7 @@ function CommissionList({pending}:{pending:boolean}) {
           {
             title: '渠道(快照)',
             dataIndex: 'channelNameSnapshot',
+            render: settlementChannelLabel,
             width: COL.channel,
             filters: settlementChannelFilters,
             filterSearch: true,
@@ -431,6 +437,7 @@ function CommissionList({pending}:{pending:boolean}) {
         {
           title: '渠道',
           dataIndex: 'channelName',
+          render: settlementChannelLabel,
           width: COL.channel,
           filters: cashChannelFilters,
           filterSearch: true,

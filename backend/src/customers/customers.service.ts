@@ -134,6 +134,9 @@ export class CustomersService {
     if (!input.channelId) throw new BadRequestException('第三方来源必须选择渠道');
     const channel = await tx.channel.findFirst({ where: { id: input.channelId, deletedAt: null } });
     if (!channel) throw new BadRequestException('渠道不存在');
+    if (channel.cooperationStatus === 'TERMINATED') {
+      throw new BadRequestException('该渠道已停用，请选择有效渠道');
+    }
     const expectedType = input.sourceCategory === SourceCategory.INDIVIDUAL_THIRD_PARTY ? 'INDIVIDUAL' : 'ENTERPRISE';
     if (channel.channelType !== expectedType) throw new BadRequestException('来源类型与渠道不一致');
     return { sourceCategory: input.sourceCategory, acquisitionChannelId: null, channelId: channel.id,
@@ -446,12 +449,20 @@ export class CustomersService {
       }
       if (discoveredAt !== undefined) data.discoveredAt = discoveredAt ? new Date(discoveredAt) : null;
       if (dto.sourceCategory !== undefined || dto.channelId !== undefined || dto.acquisitionChannelId !== undefined) {
-        Object.assign(data, await this.sourceData(tx, {
-          name: current.name,
-          sourceCategory: dto.sourceCategory ?? current.sourceCategory,
-          channelId: dto.channelId !== undefined ? dto.channelId : current.channelId,
-          acquisitionChannelId: dto.acquisitionChannelId !== undefined ? dto.acquisitionChannelId : current.acquisitionChannelId,
-        }));
+        const sourceCategory = dto.sourceCategory ?? current.sourceCategory;
+        const channelId = dto.channelId !== undefined ? dto.channelId : current.channelId;
+        // Quick edits echo the original channel. Preserve its snapshots even after retirement.
+        if (sourceCategory === current.sourceCategory && sourceCategory !== SourceCategory.SELF &&
+            channelId === current.channelId && !dto.acquisitionChannelId) {
+          delete data.sourceCategory;
+          delete data.channelId;
+          delete data.acquisitionChannelId;
+        } else {
+          Object.assign(data, await this.sourceData(tx, {
+            name: current.name, sourceCategory, channelId,
+            acquisitionChannelId: dto.acquisitionChannelId !== undefined ? dto.acquisitionChannelId : current.acquisitionChannelId,
+          }));
+        }
       }
       if (data.channelId !== undefined && data.channelId !== current.channelId) {
         await syncCustomerChannel(tx, {

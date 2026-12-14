@@ -159,6 +159,11 @@ export class OrderProfileService {
         await tx.$queryRaw`SELECT crm.attach_profile_service(${o.orderNo},${serviceId},false,${user.name})`;
       }
       return { serviceId };
-    }, { timeout: 15000 });
+    }, { timeout: 15000 }).catch((error: unknown) => {
+      const detail = (error as { meta?: { message?: string } })?.meta?.message;
+      const reason = String(detail || error).match(/PROFILE_LINK: ([^\r\n`]+)/)?.[1];
+      if (reason) throw new BadRequestException(reason);
+      throw error;
+    });
   }
 }

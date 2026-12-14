@@ -303,4 +303,28 @@ test('shared sales end-to-end with real PostgreSQL', { skip: !url }, async (t) =
     assert.deepEqual(orders.items.map(o=>o.customer.id), [clients[1].id,clients[1].id]);
     await assert.rejects(reports.channelRecords({channel:'missing:any',kind:'customers'}), rejectsStatus(400));
   });
+  await t.test('retirement preserves the original customer, blocks stale assignments and requires a current channel to sign', async () => {
+    const channelService = new ChannelsService(db, commissions);
+    const before = await customers.create(a, { ...identity, name: '保留历史来源' });
+    await db.channel.update({ where: { id: identity.channelId }, data: { cooperationStatus: 'TERMINATED', name: '校区待确认' } });
+    assert.ok(!(await channelService.options()).some(c => c.id === identity.channelId));
+    await assert.rejects(customers.create(a, { ...identity, name: '错误新来源' }), /渠道已停用/);
+    const preserved = await customers.update(a, before.id, {
+      expectedUpdatedAt: before.updatedAt.toISOString(), sourceCategory: identity.sourceCategory,
+      channelId: before.channelId, acquisitionChannelId: null, realName: '历史客户核对',
+    });
+    assert.equal(preserved.channelId, before.channelId);
+    assert.equal(preserved.channelNameSnapshot, before.channelNameSnapshot);
+    await assert.rejects(orders.create(a, {
+      customerId: before.id, productId: product.id, firstPaymentAmount: 10000, signedAt: '2026-12-15',
+    }), /原渠道已停用/);
+    const active = await channelService.create({ name: '广州行知', channelType: 'ENTERPRISE', defaultCommissionRate: 20 });
+    const moved = await customers.update(a, before.id, {
+      expectedUpdatedAt: preserved.updatedAt.toISOString(), channelId: active.id,
+    });
+    assert.equal(moved.channelId, active.id);
+    await assert.rejects(customers.update(a, before.id, {
+      expectedUpdatedAt: moved.updatedAt.toISOString(), channelId: identity.channelId,
+    }), /渠道已停用/);
+  });
 });

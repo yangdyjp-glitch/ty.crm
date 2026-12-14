@@ -108,7 +108,7 @@ export class OrdersService {
       await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${customer.id} FOR UPDATE`;
       const currentCustomer = await tx.customer.findFirst({
         where: { id: customer.id, deletedAt: null, ...customerScopeWhere(user) },
-        include: { salesMembers: { where: { removedAt: null } } },
+        include: { channel: { select: { cooperationStatus: true } }, salesMembers: { where: { removedAt: null } } },
       });
       if (!currentCustomer) throw new NotFoundException('客户不存在或无权访问');
       const previousName = currentCustomer.realName ?? currentCustomer.name;
@@ -119,6 +119,9 @@ export class OrdersService {
       }
       if (currentCustomer.channelId !== customer.channelId) {
         throw new ConflictException('客户渠道已变化，请重新核对订单');
+      }
+      if (currentCustomer.channel?.cooperationStatus === 'TERMINATED') {
+        throw new BadRequestException('客户原渠道已停用，请先在客户资料中确认并选择当前渠道再签约');
       }
       // Allocate paired numbers under the customer lock for simultaneous joint-sales orders.
       const orderNo = await nextPairedNo(tx.order, 'orderNo', 'DD', customer.customerNo);
