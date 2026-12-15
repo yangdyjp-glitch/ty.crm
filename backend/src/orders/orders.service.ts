@@ -25,7 +25,7 @@ import { roundMoney } from '../common/finance';
 import { readPage } from '../common/read-page';
 import { hasSettledCommission } from '../common/commission-status';
 import { CreateOrderDto, UpdateOrderDto } from './dto/order.dto';
-import { orderNoteSelect } from './order-notes.service';
+import { orderNoteSelect, orderNoteSummary } from './order-notes.service';
 
 @Injectable()
 export class OrdersService {
@@ -264,7 +264,7 @@ export class OrdersService {
       },
     });
     if (!o) throw new NotFoundException('订单不存在或无权访问');
-    return { ...o, salesOwners: o.salesMembers.map((member) => member.user) };
+    return { ...o, notes: o.notes.map(orderNoteSummary), salesOwners: o.salesMembers.map((member) => member.user) };
   }
 
   private async loadScoped(user: AuthUser, id: number) {

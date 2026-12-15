@@ -10,14 +10,14 @@ import {
   Post,
   Query,
   StreamableFile,
-  UploadedFile,
+  UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import { OrderStatus, UserRole } from '@prisma/client';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto, CreateOrderNoteDto, UpdateOrderDto, ProfileSyncDto, ProfileLinkDto } from './dto/order.dto';
-import { OrderNotesService, screenshotLimit, type Screenshot } from './order-notes.service';
+import { OrderNotesService, maxScreenshots, screenshotLimit, type Screenshot } from './order-notes.service';
 import { OrderProfileService } from './order-profile.service';
 import { Roles } from '../auth/roles.decorator';
 import { CurrentUser, AuthUser } from '../auth/current-user.decorator';
@@ -33,16 +33,16 @@ export class OrdersController {
 
   @Post(':id/notes')
   @Roles(UserRole.ADMIN)
-  @UseInterceptors(FileInterceptor('screenshot', {
-    limits: { files: 1, fileSize: screenshotLimit + 1, fields: 2, fieldSize: 16 * 1024 },
+  @UseInterceptors(FilesInterceptor('screenshot', maxScreenshots, {
+    limits: { files: maxScreenshots, fileSize: screenshotLimit + 1, fields: 2, fieldSize: 16 * 1024 },
   }))
   addNote(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) orderId: number,
     @Body() dto: CreateOrderNoteDto,
-    @UploadedFile() image?: Screenshot,
+    @UploadedFiles() images: Screenshot[],
   ) {
-    return this.notes.add(user, orderId, dto, image);
+    return this.notes.add(user, orderId, dto, images);
   }
 
   @Get(':id/notes/:noteId/screenshot')
@@ -52,8 +52,9 @@ export class OrdersController {
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) orderId: number,
     @Param('noteId', ParseIntPipe) noteId: number,
+    @Query('position', new ParseIntPipe({ optional: true })) position?: number,
   ) {
-    const image = await this.notes.screenshot(user, orderId, noteId);
+    const image = await this.notes.screenshot(user, orderId, noteId, position);
     return new StreamableFile(image.bytes, { type: image.type, disposition: 'inline' });
   }
 

@@ -71,12 +71,36 @@
 }
 .order-notes-heading { margin-top: 16px; color: var(--desk-ink); }
 .order-note-history article { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--desk-line); }
-.order-note-meta, .order-note-file { color: var(--desk-meta); font: 13px/1.5 var(--desk-ui); }
+.order-note-meta, .order-note-file, .order-note-visibility { color: var(--desk-meta); font: 13px/1.5 var(--desk-ui); }
 .order-note-meta strong { color: var(--desk-ink); }
 .order-note-history p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
 .order-note-file { padding: 8px 0 4px; }
 .order-note-file > span { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
-.order-note-file .ant-image { background: #f5f6f6; border: 1px solid var(--desk-line); border-radius: 6px; overflow: hidden; }
+.order-note-file strong { color: var(--desk-ink); font-variant-numeric: tabular-nums; }
+.order-note-thumbnails { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 10px 0; }
+.order-note-thumbnail {
+  height: 104px;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--desk-line);
+  background: var(--crm-tint);
+  border-radius: 6px;
+}
+.order-note-thumbnails:has(> :nth-child(7)) .order-note-thumbnail { height: clamp(64px, 30dvh - 140px, 104px); }
+.order-note-thumbnail .ant-btn { position: absolute; top: 5px; right: 5px; }
+.order-note-thumbnail [role="alert"] { display: grid; place-items: center; height: 100%; color: var(--crm-wine); }
+.order-note-index {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  min-width: 20px;
+  text-align: center;
+  color: white;
+  background: #17202acc;
+  border-radius: 4px;
+  font: 12px/20px var(--desk-ui);
+  pointer-events: none;
+}
 .crm .ant-modal-wrap:not(.ant-modal-centered) > .ant-modal:not(.ant-modal-confirm) { top: 4dvh; padding-bottom: 4dvh; }
 .crm .ant-modal:not(.ant-modal-confirm) .ant-modal-body { max-height:calc(92dvh - 174px); overflow:auto; padding:3px 5px; margin-inline:-5px; }
 .crm .ant-modal :is(.ant-modal-content,.ant-modal-container) { border-radius: 12px; padding: 20px 24px; }

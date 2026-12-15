@@ -394,7 +394,7 @@ model Order {
   @@index([status])
 }
 
-// Notes are appended to existing orders. Keep the optional image with its required text.
+// Existing single-image notes retain their inline image. New images are stored in order.
 model OrderNote {
   id          Int      @id @default(autoincrement())
   orderId     Int
@@ -407,8 +407,20 @@ model OrderNote {
 
   order  Order @relation(fields: [orderId], references: [id])
   author User  @relation(fields: [authorId], references: [id])
+  screenshots OrderNoteScreenshot[]
 
   @@unique([orderId, authorId, requestId])
+}
+
+model OrderNoteScreenshot {
+  noteId    Int
+  position  Int
+  imageType String
+  sha256    String
+  bytes     Bytes
+  note      OrderNote @relation(fields: [noteId], references: [id])
+
+  @@id([noteId, position])
 }
 
 model OrderProfileService {

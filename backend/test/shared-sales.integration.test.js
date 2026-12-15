@@ -147,35 +147,69 @@ test('shared sales end-to-end with real PostgreSQL', { skip: !url }, async (t) =
       await payments.confirm(admin, payment.id);
     }
   });
-  await t.test('each screenshot belongs to one admin note and follows order access', async () => {
+  await t.test('one admin note keeps multiple screenshots in order and enforces access on every image', async () => {
     const notes = new OrderNotesService(db);
     const [order, other] = sharedOrders;
     const buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
     const image = { buffer, mimetype: 'application/octet-stream', size: buffer.length };
+    const otherBuffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+    const second = { ...image, buffer: otherBuffer, size: otherBuffer.length };
+    const images = [image, second];
     const note = { body: '  订单凭证  ', requestId: crypto.randomUUID() };
-    await assert.rejects(notes.add(a, order.id, note, image), rejectsStatus(403));
-    await assert.rejects(notes.add(admin, order.id, { ...note, body: '  ' }, image), rejectsStatus(400));
-    await assert.rejects(notes.add(admin, order.id, note, {
+    await assert.rejects(notes.add(a, order.id, note, images), rejectsStatus(403));
+    await assert.rejects(notes.add(admin, order.id, { ...note, body: '  ' }, images), rejectsStatus(400));
+    await assert.rejects(notes.add(admin, order.id, note, Array(10).fill(image)), rejectsStatus(400));
+    await assert.rejects(notes.add(admin, order.id, note, [image, {
       ...image, mimetype: 'image/png', buffer: Buffer.from('invalid'),
-    }), rejectsStatus(400));
-    const [created, retry] = await Promise.all([1, 2].map(() => notes.add(admin, order.id, note, { ...image })));
-    assert.equal(retry.id, created.id);
+    }]), rejectsStatus(400));
+    assert.equal(await db.orderNote.count({ where: { orderId: order.id } }), 0);
+    const [created, retry] = await Promise.all([1, 2].map(() => notes.add(admin, order.id, note, images)));
+    assert.deepEqual(retry, created);
+    assert.equal(created.screenshotCount, 2);
+    assert.equal(await db.orderNoteScreenshot.count({ where: { noteId: created.id } }), 2);
     assert.equal(created.imageType, 'image/png');
     assert.equal(created.body, '订单凭证');
     assert.equal(created.author.name, admin.name);
     assert.equal('screenshot' in created, false);
-    assert.equal('screenshot' in retry, false);
+    assert.equal('screenshots' in created, false);
     await assert.rejects(notes.add(admin, order.id, note), rejectsStatus(409));
+    await assert.rejects(notes.add(admin, order.id, note, [image]), rejectsStatus(409));
+    await assert.rejects(notes.add(admin, order.id, note, [second, image]), rejectsStatus(409));
     const text = await notes.add(admin, order.id, { body: '单独的文字', requestId: crypto.randomUUID() });
+    assert.equal(text.screenshotCount, 0);
     const detail = await orders.get(b, order.id);
     assert.deepEqual(detail.notes, [text, created]);
     assert.equal(detail.remark, order.remark);
     assert.equal(detail.receivableAmount.toString(), order.receivableAmount.toString());
     assert.equal(await db.auditLog.count({ where: { action: 'ADD_ORDER_NOTE', relatedId: order.id } }), 2);
     assert.equal(buffer.equals((await notes.screenshot(a, order.id, created.id)).bytes), true);
-    await assert.rejects(notes.screenshot(c, order.id, created.id), rejectsStatus(404));
-    await assert.rejects(notes.screenshot(admin, other.id, created.id), rejectsStatus(404));
+    assert.equal(otherBuffer.equals((await notes.screenshot(b, order.id, created.id, 2)).bytes), true);
+    await assert.rejects(notes.screenshot(c, order.id, created.id, 2), rejectsStatus(404));
+    await assert.rejects(notes.screenshot(admin, other.id, created.id, 2), rejectsStatus(404));
+    await assert.rejects(notes.screenshot(admin, order.id, created.id, 3), rejectsStatus(404));
+    await assert.rejects(notes.screenshot(admin, order.id, created.id, 0), rejectsStatus(404));
     await assert.rejects(notes.screenshot(admin, order.id, text.id), rejectsStatus(404));
+  });
+  await t.test('existing inline screenshots and new single-image notes share the first-image URL', async () => {
+    const notes = new OrderNotesService(db);
+    const orderId = sharedOrders[0].id;
+    const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    const image = { buffer: bytes, mimetype: 'image/png', size: bytes.length };
+    const previous = { requestId: crypto.randomUUID(), body: '原有单图' };
+    const old = await db.orderNote.create({ data: {
+      ...previous, orderId, authorId: admin.id, imageType: 'image/png', screenshot: bytes,
+    } });
+    const current = await notes.add(admin, orderId, { requestId: crypto.randomUUID(), body: '新单图' }, [image]);
+    const detail = await orders.get(a, orderId);
+    for (const id of [old.id, current.id]) {
+      const summary = detail.notes.find(row => row.id === id);
+      assert.equal(summary.screenshotCount, 1);
+      assert.equal(summary.imageType, 'image/png');
+      assert.equal('screenshot' in summary, false);
+      assert.ok(bytes.equals((await notes.screenshot(a, orderId, id)).bytes));
+      await assert.rejects(notes.screenshot(a, orderId, id, 2), rejectsStatus(404));
+    }
+    assert.equal((await notes.add(admin, orderId, previous, [image])).id, old.id);
   });
   await t.test('concurrent extra collections keep unique numbers and pending amounts stay out of cash', async () => {
     const created = await Promise.all([a, b].map((user) => payments.create(user, { orderId: sharedOrders[0].id, amount: 10 })));
