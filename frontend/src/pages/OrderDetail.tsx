@@ -5,6 +5,8 @@ import { useLocation, useParams, useNavigate } from 'react-router-dom'
 import { Alert, Button, Card, Form, Input, InputNumber, Table, Tag, message } from 'antd'
 import client from '../api/client'
 import { OrderProfile } from '../components/OrderProfile'
+import { AddOrderNote, OrderNoteHistory, type OrderNote } from '../components/OrderNotes'
+import { useAuth } from '../auth/AuthContext'
 import { apiErrorMessage } from '../api/errors'
 import {
   CURRENCY_LABEL,
@@ -51,6 +53,7 @@ export interface OrderDetails {
   contractNo: string | null
   signedAt: string
   remark: string | null
+  notes?: OrderNote[]
   receivableAmount: MoneyValue
   paidAmount: MoneyValue
   unpaidAmount: MoneyValue
@@ -85,6 +88,8 @@ function calcOriginalPrice(unitPrice: unknown, quantity: unknown) {
 
 export default function OrderDetail() {
   const { id } = useParams()
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'ADMIN'
   const feedback = useSavedRow()
   const orderId = id ?? ''
   const nav = useNavigate()
@@ -232,10 +237,10 @@ export default function OrderDetail() {
           <Button onClick={fromCustomerOrders ? () => nav(-1) : returnToList}>
             ← {fromCustomerOrders ? '返回客户订单' : '返回订单列表'}
           </Button>
-          <Button type="primary" onClick={save} loading={saving}>保存</Button>
+          {isAdmin && <Button type="primary" onClick={save} loading={saving}>保存</Button>}
         </>} />
       <Card className={`crm-order-fields ${feedback.highlight(orderId)}`} style={{ marginBottom: 16 }}>
-        <Form form={form} layout="vertical">
+        <Form form={form} layout="vertical" disabled={!isAdmin}>
           <div className="contract-parties">
             <Form.Item label="签约姓名">
               <Input value={`${o.signedCustomerName ?? o.customer?.name}（${o.customer?.customerNo}）`} disabled style={{ width: 240 }} />
@@ -270,8 +275,8 @@ export default function OrderDetail() {
               <Input type="date" style={{ width: 160 }} />
             </Form.Item>
           </div>
-          <Form.Item name="remark" label="备注">
-            <Input.TextArea rows={2} />
+          <Form.Item name="remark" label="签约说明">
+            <Input.TextArea autoSize={{ minRows: 1, maxRows: 5 }} />
           </Form.Item>
           <dl className="contract-totals">
             <div><dt>应收</dt><dd>{fmtMoney(o.receivableAmount)}</dd></div>
@@ -280,6 +285,19 @@ export default function OrderDetail() {
             <div><dt>退款</dt><dd>{fmtMoney(o.refundAmount)}</dd></div>
           </dl>
         </Form>
+        {o.notes && (isAdmin || o.notes.length > 0) && <section aria-label="订单备注">
+          <div className="order-notes-heading">
+            <strong>订单备注</strong>
+            {isAdmin && <AddOrderNote key={orderId} orderId={orderId} orderNo={o.orderNo} disabled={saving} onAdded={note => {
+              setOrders(current => {
+                const order = current[orderId]
+                const notes = [note, ...(order.notes ?? []).filter(row => row.id !== note.id)]
+                return { ...current, [orderId]: { ...order, notes } }
+              })
+            }} />}
+          </div>
+          <OrderNoteHistory orderId={orderId} notes={o.notes} />
+        </section>}
       </Card>
 
       <OrderProfile key={orderId} id={Number(orderId)} />

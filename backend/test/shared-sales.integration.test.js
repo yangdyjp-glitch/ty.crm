@@ -4,6 +4,7 @@ const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 const { CustomersService } = require('../dist/customers/customers.service');
 const { OrdersService } = require('../dist/orders/orders.service');
+const { OrderNotesService } = require('../dist/orders/order-notes.service');
 const { PaymentsService } = require('../dist/payments/payments.service');
 const { RefundsService } = require('../dist/refunds/refunds.service');
 const { ReportsService } = require('../dist/reports/reports.service');
@@ -145,6 +146,36 @@ test('shared sales end-to-end with real PostgreSQL', { skip: !url }, async (t) =
       const payment = order.payments.find((p) => p.remark === '首款');
       await payments.confirm(admin, payment.id);
     }
+  });
+  await t.test('each screenshot belongs to one admin note and follows order access', async () => {
+    const notes = new OrderNotesService(db);
+    const [order, other] = sharedOrders;
+    const buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    const image = { buffer, mimetype: 'application/octet-stream', size: buffer.length };
+    const note = { body: '  订单凭证  ', requestId: crypto.randomUUID() };
+    await assert.rejects(notes.add(a, order.id, note, image), rejectsStatus(403));
+    await assert.rejects(notes.add(admin, order.id, { ...note, body: '  ' }, image), rejectsStatus(400));
+    await assert.rejects(notes.add(admin, order.id, note, {
+      ...image, mimetype: 'image/png', buffer: Buffer.from('invalid'),
+    }), rejectsStatus(400));
+    const [created, retry] = await Promise.all([1, 2].map(() => notes.add(admin, order.id, note, { ...image })));
+    assert.equal(retry.id, created.id);
+    assert.equal(created.imageType, 'image/png');
+    assert.equal(created.body, '订单凭证');
+    assert.equal(created.author.name, admin.name);
+    assert.equal('screenshot' in created, false);
+    assert.equal('screenshot' in retry, false);
+    await assert.rejects(notes.add(admin, order.id, note), rejectsStatus(409));
+    const text = await notes.add(admin, order.id, { body: '单独的文字', requestId: crypto.randomUUID() });
+    const detail = await orders.get(b, order.id);
+    assert.deepEqual(detail.notes, [text, created]);
+    assert.equal(detail.remark, order.remark);
+    assert.equal(detail.receivableAmount.toString(), order.receivableAmount.toString());
+    assert.equal(await db.auditLog.count({ where: { action: 'ADD_ORDER_NOTE', relatedId: order.id } }), 2);
+    assert.equal(buffer.equals((await notes.screenshot(a, order.id, created.id)).bytes), true);
+    await assert.rejects(notes.screenshot(c, order.id, created.id), rejectsStatus(404));
+    await assert.rejects(notes.screenshot(admin, other.id, created.id), rejectsStatus(404));
+    await assert.rejects(notes.screenshot(admin, order.id, text.id), rejectsStatus(404));
   });
   await t.test('concurrent extra collections keep unique numbers and pending amounts stay out of cash', async () => {
     const created = await Promise.all([a, b].map((user) => payments.create(user, { orderId: sharedOrders[0].id, amount: 10 })));

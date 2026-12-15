@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
@@ -36,6 +36,9 @@ export class AttachmentsService {
     dto: { relatedType: string; relatedId: string | number },
   ) {
     await this.requireAccess(user,dto.relatedType,Number(dto.relatedId));
+    if (typeof dto.relatedType !== 'string' || /^order(?:note)?$/i.test(dto.relatedType.trim())) {
+      throw new BadRequestException('订单截图请在订单备注中上传，并填写备注内容');
+    }
     const ext = path.extname(file.originalname || '');
     const stored = genNo('F') + ext;
     fs.writeFileSync(path.join(UPLOAD_DIR, stored), file.buffer);

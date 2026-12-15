@@ -25,6 +25,7 @@ import { roundMoney } from '../common/finance';
 import { readPage } from '../common/read-page';
 import { hasSettledCommission } from '../common/commission-status';
 import { CreateOrderDto, UpdateOrderDto } from './dto/order.dto';
+import { orderNoteSelect } from './order-notes.service';
 
 @Injectable()
 export class OrdersService {
@@ -251,8 +252,9 @@ export class OrdersService {
 
   async get(user: AuthUser, id: number) {
     const o = await this.prisma.order.findFirst({
-      where: { id, deletedAt: null, customer: customerScopeWhere(user) },
+      where: { id, deletedAt: null, customer: { ...customerScopeWhere(user), deletedAt: null } },
       include: {
+        notes: { select: orderNoteSelect, orderBy: { id: 'desc' } },
         salesMembers: { include: { user: { select: { id: true, name: true } } } },
         customer: { select: { id: true, name: true, customerNo: true } },
         product: true,

@@ -63,6 +63,20 @@
 .contract-totals { grid-template-columns: repeat(4,1fr); padding: 12px 16px; background: var(--crm-tint); border-radius: 6px; margin: 0; }
 .contract-totals dt { color: var(--desk-meta); }
 .contract-totals dd { color: var(--crm-wine); margin: 3px 0 0; font: 600 20px/1.4 Georgia,serif; overflow-wrap: anywhere; }
+.order-notes-heading, .order-note-meta, .order-note-file {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+.order-notes-heading { margin-top: 16px; color: var(--desk-ink); }
+.order-note-history article { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--desk-line); }
+.order-note-meta, .order-note-file { color: var(--desk-meta); font: 13px/1.5 var(--desk-ui); }
+.order-note-meta strong { color: var(--desk-ink); }
+.order-note-history p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+.order-note-file { padding: 8px 0 4px; }
+.order-note-file > span { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
+.order-note-file .ant-image { background: #f5f6f6; border: 1px solid var(--desk-line); border-radius: 6px; overflow: hidden; }
 .crm .ant-modal-wrap:not(.ant-modal-centered) > .ant-modal:not(.ant-modal-confirm) { top: 4dvh; padding-bottom: 4dvh; }
 .crm .ant-modal:not(.ant-modal-confirm) .ant-modal-body { max-height:calc(92dvh - 174px); overflow:auto; padding:3px 5px; margin-inline:-5px; }
 .crm .ant-modal :is(.ant-modal-content,.ant-modal-container) { border-radius: 12px; padding: 20px 24px; }

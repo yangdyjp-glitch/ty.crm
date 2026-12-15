@@ -8,6 +8,9 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { Currency, FundSettlementMode } from '@prisma/client';
@@ -33,6 +36,16 @@ export class CreateOrderDto {
   @IsOptional() @IsNumber() @Min(0) tailPaymentAmount?: number;
   @IsOptional() @IsString() firstPaymentMethod?: string;
   @IsOptional() @IsDateString() firstPaymentPaidAt?: string;
+}
+
+export class CreateOrderNoteDto {
+  @IsString()
+  @Matches(/\S/, { message: '请填写备注内容' })
+  @MaxLength(4000, { message: '备注最多 4000 字' })
+  body: string;
+
+  @IsUUID('4')
+  requestId: string;
 }
 
 export class ProfileSyncDto {

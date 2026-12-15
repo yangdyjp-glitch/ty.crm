@@ -3,15 +3,21 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   ParseIntPipe,
   Patch,
   Post,
   Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { OrderStatus, UserRole } from '@prisma/client';
 import { OrdersService } from './orders.service';
-import { CreateOrderDto, UpdateOrderDto, ProfileSyncDto, ProfileLinkDto } from './dto/order.dto';
+import { CreateOrderDto, CreateOrderNoteDto, UpdateOrderDto, ProfileSyncDto, ProfileLinkDto } from './dto/order.dto';
+import { OrderNotesService, screenshotLimit, type Screenshot } from './order-notes.service';
 import { OrderProfileService } from './order-profile.service';
 import { Roles } from '../auth/roles.decorator';
 import { CurrentUser, AuthUser } from '../auth/current-user.decorator';
@@ -19,7 +25,37 @@ import { CurrentUser, AuthUser } from '../auth/current-user.decorator';
 @Controller('orders')
 @Roles(UserRole.SALES, UserRole.BUSINESS_SUPERVISOR, UserRole.ADMIN)
 export class OrdersController {
-  constructor(private orders: OrdersService, private profiles: OrderProfileService) {}
+  constructor(
+    private orders: OrdersService,
+    private profiles: OrderProfileService,
+    private notes: OrderNotesService,
+  ) {}
+
+  @Post(':id/notes')
+  @Roles(UserRole.ADMIN)
+  @UseInterceptors(FileInterceptor('screenshot', {
+    limits: { files: 1, fileSize: screenshotLimit + 1, fields: 2, fieldSize: 16 * 1024 },
+  }))
+  addNote(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) orderId: number,
+    @Body() dto: CreateOrderNoteDto,
+    @UploadedFile() image?: Screenshot,
+  ) {
+    return this.notes.add(user, orderId, dto, image);
+  }
+
+  @Get(':id/notes/:noteId/screenshot')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async screenshot(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) orderId: number,
+    @Param('noteId', ParseIntPipe) noteId: number,
+  ) {
+    const image = await this.notes.screenshot(user, orderId, noteId);
+    return new StreamableFile(image.bytes, { type: image.type, disposition: 'inline' });
+  }
 
   @Get('customer/:id/profile')
   @Roles(UserRole.MARKET, UserRole.SALES, UserRole.BUSINESS_SUPERVISOR, UserRole.DOWNSTREAM_SALES, UserRole.ADMIN)

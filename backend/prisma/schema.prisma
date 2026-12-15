@@ -185,6 +185,7 @@ model User {
 
   customerMemberships CustomerSales[]
   orderAttributions   OrderSales[]
+  orderNotes          OrderNote[]
 
   @@index([role])
 }
@@ -387,9 +388,27 @@ model Order {
   commission Commission?
   salesMembers OrderSales[]
   profileServices OrderProfileService[]
+  notes OrderNote[]
 
   @@index([customerId])
   @@index([status])
+}
+
+// Notes are appended to existing orders. Keep the optional image with its required text.
+model OrderNote {
+  id          Int      @id @default(autoincrement())
+  orderId     Int
+  authorId    Int
+  requestId   String   @db.Uuid
+  body        String
+  imageType   String?
+  screenshot  Bytes?
+  createdAt   DateTime @default(now())
+
+  order  Order @relation(fields: [orderId], references: [id])
+  author User  @relation(fields: [authorId], references: [id])
+
+  @@unique([orderId, authorId, requestId])
 }
 
 model OrderProfileService {

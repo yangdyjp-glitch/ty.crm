@@ -1,6 +1,7 @@
 import { Facts, Note } from '../components/PreviewFields'
 import { usePreview } from '../components/Preview'
 import { PreviewData } from '../components/PreviewData'
+import { OrderNoteHistory } from '../components/OrderNotes'
 import type { OrderDetails } from './OrderDetail'
 import type { TableProps } from 'antd'
 import { PAYMENT_CONFIRM_LABEL, REFUND_STATUS_LABEL } from '../api/types'
@@ -547,7 +548,10 @@ export default function Orders() {
                 <p>退款名义额 {fmtMoney(r.nominalAmount)} · {REFUND_STATUS_LABEL[r.status] ?? r.status}</p>
               </section>)}
             </div> : '暂无收退款记录'}
-            <Note label="订单备注">{info.remark || '暂无备注'}</Note>
+            {info.remark && <Note label="签约说明">{info.remark}</Note>}
+            <Note label="订单备注">{info.notes?.length
+              ? <OrderNoteHistory orderId={String(row.id)} notes={info.notes} />
+              : '暂无备注'}</Note>
           </>}
         </PreviewData> },
       ],
