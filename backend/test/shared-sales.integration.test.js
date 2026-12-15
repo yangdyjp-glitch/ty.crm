@@ -5,6 +5,7 @@ const bcrypt = require('bcryptjs');
 const { CustomersService } = require('../dist/customers/customers.service');
 const { OrdersService } = require('../dist/orders/orders.service');
 const { OrderNotesService } = require('../dist/orders/order-notes.service');
+const { crmEvents } = require('../dist/auth/overview');
 const { PaymentsService } = require('../dist/payments/payments.service');
 const { RefundsService } = require('../dist/refunds/refunds.service');
 const { ReportsService } = require('../dist/reports/reports.service');
@@ -182,6 +183,13 @@ test('shared sales end-to-end with real PostgreSQL', { skip: !url }, async (t) =
     assert.equal(detail.remark, order.remark);
     assert.equal(detail.receivableAmount.toString(), order.receivableAmount.toString());
     assert.equal(await db.auditLog.count({ where: { action: 'ADD_ORDER_NOTE', relatedId: order.id } }), 2);
+    const { events } = await crmEvents(db, { start: new Date(Date.now()-3600000), end: new Date(Date.now()+3600000) });
+    const reminders = events.filter(e=>e.change==='orderChange' && e.k==='orderNote');
+    assert.equal(reminders.length, 2);
+    assert.ok(reminders.some(e=>e.alert[1]===order.orderNo+' · 2 张截图' && e.who===admin.name));
+    assert.equal(reminders.filter(e=>e.action==='新增订单备注').length,1);
+    assert.equal(events.filter(e=>e.k==='payment' && e.change).length,0);
+    assert.equal(events.filter(e=>e.k==='receipt' && e.change==='orderChange').length,2);
     assert.equal(buffer.equals((await notes.screenshot(a, order.id, created.id)).bytes), true);
     assert.equal(otherBuffer.equals((await notes.screenshot(b, order.id, created.id, 2)).bytes), true);
     await assert.rejects(notes.screenshot(c, order.id, created.id, 2), rejectsStatus(404));
@@ -391,5 +399,43 @@ test('shared sales end-to-end with real PostgreSQL', { skip: !url }, async (t) =
     await assert.rejects(customers.update(a, before.id, {
       expectedUpdatedAt: moved.updatedAt.toISOString(), channelId: identity.channelId,
     }), /渠道已停用/);
+  });
+  await t.test('overview groups multi-field edits and reports each order and lead operation once', async () => {
+    const lead = await customers.create(a, { name:'变更提醒测试', sourceCategory:'SELF' });
+    const edit = await customers.update(a,lead.id,{expectedUpdatedAt:lead.updatedAt.toISOString(),phone:'13300000000',remark:'private'});
+    await customers.addFollowUp(a,lead.id,{expectedUpdatedAt:edit.updatedAt.toISOString(),method:'WECHAT',content:'跟进一次'});
+    await db.attachment.create({data:{relatedType:'Customer',relatedId:lead.id,uploadedById:a.id,fileName:'private',fileUrl:'private'}});
+    const dto = {customerId:lead.id,productId:product.id,currency:'CNY',firstPaymentAmount:10000};
+    const order = await orders.create(a,dto);
+    await orders.update(a,order.id,{remark:'private',contractNo:'HT-UPDATE'});
+    await orders.update(a,order.id,{remark:'private',contractNo:'HT-UPDATE'});
+    await orders.startService(a,order.id);
+    await orders.completeService(a,order.id);
+    const pending = await orders.create(a,dto);
+    const payment = pending.payments[0];
+    await payments.update(a,payment.id,{method:'微信'});
+    await payments.remove(a,payment.id);
+    const refunds = new RefundsService(db,customers,commissions,new LedgerService(db),new AuditService(db));
+    const request = await refunds.create(a,{orderId:pending.id,nominalAmount:500,reason:'CUSTOMER'});
+    await refunds.reject(admin,request.id);
+    await refunds.remove(admin,request.id);
+    const other = await refunds.create(a,{orderId:pending.id,nominalAmount:100,reason:'CUSTOMER'});
+    await refunds.approve(admin,other.id);
+    await orders.remove(admin,pending.id);
+    await db.auditLog.create({data:{relatedType:'Order',relatedId:order.id,action:'LINK_PROFILE_SERVICE',reason:'示例教务'}});
+    await customers.remove(admin,lead.id);
+    const { events } = await crmEvents(db,{start:new Date(Date.now()-3600000),end:new Date(Date.now()+3600000)});
+    const rows=events.filter(e=>e.subject===lead.name);
+    for(const action of ['更新客户资料','客户跟进','新增线索附件','删除线索','更新订单资料','订单开始服务','订单完成服务',
+      '修改待确认收款','删除待确认收款','通过退款审核','拒绝退款','删除退款申请','删除订单','关联学管服务']){
+      const found=rows.filter(e=>e.action===action);
+      assert.equal(found.length,1,action);
+      assert.ok(found[0].change&&found[0].alert);
+    }
+    assert.ok(rows.find(e=>e.action==='客户跟进').fields.some(([key])=>key==='同步更新'));
+    assert.equal(rows.filter(e=>e.action==='申请退款'&&e.change==='orderChange').length,2);
+    assert.equal(rows.find(e=>e.action==='关联学管服务').who,'示例教务');
+    assert.equal(new Set(rows.map(e=>e.id)).size,rows.length);
+    assert.doesNotMatch(JSON.stringify(rows),/13300000000|private|跟进一次/);
   });
 });

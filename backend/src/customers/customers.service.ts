@@ -420,11 +420,8 @@ export class CustomersService {
 
   /** 软删除客户 */
   async remove(user: AuthUser, id: number) {
-    await this.loadScoped(user, id);
-    await this.prisma.customer.update({
-      where: { id },
-      data: { deletedAt: new Date() },
-    });
+    const current = await this.loadScoped(user, id);
+    await this.prisma.$transaction(tx => this.saveWithAudit(tx, user, current, { deletedAt: new Date() }));
     return { ok: true };
   }
 
@@ -490,6 +487,7 @@ export class CustomersService {
   private async saveWithAudit(
     tx: Prisma.TransactionClient, user: AuthUser,
     current: { id: number; updatedAt: Date }, data: Prisma.CustomerUncheckedUpdateInput,
+    createdAt = new Date(),
   ) {
     const updated = await tx.customer.update({ where: { id: current.id }, data: {
       ...data, updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)),
@@ -498,7 +496,7 @@ export class CustomersService {
     const after = updated as Record<string, unknown>;
     const changes = Object.keys(data).filter((field) => field !== 'normalizedName' && JSON.stringify(before[field]) !== JSON.stringify(after[field]));
     if (changes.length) await tx.auditLog.createMany({ data: changes.map((fieldName) => ({
-      operatorId: user.id, relatedType: 'Customer', relatedId: current.id, action: 'UPDATE_CUSTOMER',
+      operatorId: user.id, relatedType: 'Customer', relatedId: current.id, action: 'UPDATE_CUSTOMER', createdAt,
       fieldName, oldValue: JSON.stringify(before[fieldName] ?? null), newValue: JSON.stringify(after[fieldName] ?? null),
     })) });
     return updated;
@@ -510,6 +508,11 @@ export class CustomersService {
       const current = await this.loadForWrite(tx, user, id, dto.expectedUpdatedAt);
       const ids = await this.validateSales(tx, dto.salesUserIds);
       const existing = await tx.customerSales.findMany({ where: { customerId: id, removedAt: null }, include: { user: { select: { name: true } } } });
+      if (current.ownerUserId === (ids[0] ?? null) &&
+          current.assignmentStatus === (ids.length ? AssignmentStatus.ASSIGNED : AssignmentStatus.UNASSIGNED) &&
+          existing.length === ids.length && existing.every(member => ids.includes(member.userId))) {
+        return current;
+      }
       await tx.customerSales.updateMany({ where: { customerId: id, removedAt: null, userId: { notIn: ids } }, data: { removedAt: new Date() } });
       for (const userId of ids) {
         if (existing.some((member) => member.userId === userId)) continue;
@@ -534,7 +537,7 @@ export class CustomersService {
     });
   }
 
-  async assignDownstream(id: number, downstreamSalesUserId: number) {
+  async assignDownstream(user: AuthUser, id: number, downstreamSalesUserId: number) {
     const c = await this.prisma.customer.findFirst({
       where: { id, deletedAt: null },
     });
@@ -545,17 +548,14 @@ export class CustomersService {
     if (!target || target.role !== UserRole.DOWNSTREAM_SALES) {
       throw new BadRequestException('必须分配给下游销售角色用户');
     }
-    return this.prisma.customer.update({
-      where: { id },
-      data: { downstreamSalesUserId },
-    });
+    return this.prisma.$transaction(tx => this.saveWithAudit(tx, user, c, { downstreamSalesUserId }));
   }
 
   async addFollowUp(user: AuthUser, id: number, dto: FollowUpDto) {
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
       const c = await this.loadForWrite(tx, user, id, dto.expectedUpdatedAt);
-      await tx.followUpLog.create({
+      const followUp = await tx.followUpLog.create({
         data: {
           customerId: id,
           followUserId: user.id,
@@ -576,7 +576,7 @@ export class CustomersService {
             c.mainStatus === CustomerMainStatus.NEW_LEAD
               ? CustomerMainStatus.FOLLOWING
               : undefined,
-      });
+      }, followUp.createdAt);
       await tx.auditLog.create({ data: { operatorId: user.id, relatedType: 'Customer', relatedId: id, action: 'ADD_FOLLOW_UP', newValue: dto.content } });
     });
     return this.get(user, id);
@@ -602,7 +602,7 @@ export class CustomersService {
    * 优先级：服务中 > 已签约(有活动订单) > 已完成服务 > 已退款。
    * 无订单则不动（保留线索/跟进中）。
    */
-  async recomputeMainStatus(customerId: number) {
+  async recomputeMainStatus(customerId: number, user: AuthUser) {
     const orders = await this.prisma.order.findMany({
       where: { customerId, deletedAt: null },
       select: { status: true },
@@ -630,9 +630,11 @@ export class CustomersService {
     } else {
       return;
     }
-    await this.prisma.customer.update({
-      where: { id: customerId },
-      data: { mainStatus: main },
+    await this.prisma.$transaction(async (tx) => {
+      const current = await tx.customer.findUniqueOrThrow({
+        where: { id: customerId }, select: { id: true, updatedAt: true, mainStatus: true },
+      });
+      if (current.mainStatus !== main) await this.saveWithAudit(tx, user, current, { mainStatus: main });
     });
   }
 

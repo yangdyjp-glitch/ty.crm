@@ -13,6 +13,7 @@ import { CommissionsService } from '../commissions/commissions.service';
 import { AuthUser } from '../auth/current-user.decorator';
 import { customerScopeWhere } from '../common/scope';
 import { customerSearchSelect } from '../common/customer-identity';
+import { auditOrderMutation } from '../common/order-activity';
 import { nextPairedNo } from '../common/util';
 import { roundMoney } from '../common/finance';
 import { CreatePaymentDto, UpdatePaymentDto } from './dto/payment.dto';
@@ -153,14 +154,18 @@ export class PaymentsService {
     if (p.confirmStatus === PaymentConfirmStatus.CONFIRMED) {
       throw new BadRequestException('已确认的收款不允许修改');
     }
-    const payment = await this.prisma.payment.update({
-      where: { id },
-      data: {
-        amount: dto.amount,
-        method: dto.method,
-        paidAt: dto.paidAt ? new Date(dto.paidAt) : undefined,
-        remark: dto.remark,
-      },
+    const payment = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.payment.update({
+        where: { id },
+        data: {
+          amount: dto.amount,
+          method: dto.method,
+          paidAt: dto.paidAt ? new Date(dto.paidAt) : undefined,
+          remark: dto.remark,
+        },
+      });
+      await auditOrderMutation(tx, user.id, p.orderId, 'UPDATE_PAYMENT', p, updated, ['amount', 'method', 'paidAt', 'remark']);
+      return updated;
     });
     await this.commissions.onPaymentPlanChanged(p.orderId);
     return payment;
@@ -175,9 +180,9 @@ export class PaymentsService {
     if (p.confirmStatus === PaymentConfirmStatus.CONFIRMED) {
       throw new BadRequestException('已确认的收款不允许删除');
     }
-    await this.prisma.payment.update({
-      where: { id },
-      data: { deletedAt: new Date() },
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.payment.update({ where: { id }, data: { deletedAt: new Date() } });
+      await auditOrderMutation(tx, user.id, p.orderId, 'DELETE_PAYMENT', p, updated, ['deletedAt']);
     });
     await this.commissions.onPaymentPlanChanged(p.orderId);
     return { ok: true };

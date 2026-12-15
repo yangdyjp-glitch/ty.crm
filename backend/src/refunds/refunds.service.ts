@@ -18,6 +18,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/current-user.decorator';
 import { customerScopeWhere } from '../common/scope';
 import { customerSearchSelect } from '../common/customer-identity';
+import { auditOrderMutation } from '../common/order-activity';
 import { nextPairedNo } from '../common/util';
 import { CreateRefundDto } from './dto/refund.dto';
 import { refundBreakdown, roundMoney } from '../common/finance';
@@ -125,9 +126,12 @@ export class RefundsService {
     if (refund.status !== RefundStatus.PENDING) {
       throw new BadRequestException('仅待处理退款可审核');
     }
-    return this.prisma.refund.update({
-      where: { id },
-      data: { status: RefundStatus.APPROVED, reviewedById: user.id },
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.refund.update({
+        where: { id }, data: { status: RefundStatus.APPROVED, reviewedById: user.id },
+      });
+      await auditOrderMutation(tx, user.id, refund.orderId, 'APPROVE_REFUND', refund, updated, ['status']);
+      return updated;
     });
   }
 
@@ -207,7 +211,7 @@ export class RefundsService {
     }
 
     // 客户主状态按订单聚合（退款仅停被退订单）
-    await this.customers.recomputeMainStatus(refund.customerId);
+    await this.customers.recomputeMainStatus(refund.customerId, user);
     await this.audit.log({
       operatorId: user.id,
       relatedType: 'Refund',
@@ -226,9 +230,12 @@ export class RefundsService {
     if (refund.status !== RefundStatus.PENDING) {
       throw new BadRequestException('仅待处理退款可拒绝');
     }
-    return this.prisma.refund.update({
-      where: { id },
-      data: { status: RefundStatus.REJECTED, reviewedById: user.id },
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.refund.update({
+        where: { id }, data: { status: RefundStatus.REJECTED, reviewedById: user.id },
+      });
+      await auditOrderMutation(tx, user.id, refund.orderId, 'REJECT_REFUND', refund, updated, ['status']);
+      return updated;
     });
   }
 
@@ -242,9 +249,9 @@ export class RefundsService {
     if (wasExecuted) {
       throw new BadRequestException('已退款记录不允许删除');
     }
-    await this.prisma.refund.update({
-      where: { id },
-      data: { deletedAt: new Date() },
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.refund.update({ where: { id }, data: { deletedAt: new Date() } });
+      await auditOrderMutation(tx, user.id, refund.orderId, 'DELETE_REFUND', refund, updated, ['deletedAt']);
     });
     return { ok: true };
   }

@@ -125,10 +125,11 @@ export class CustomersController {
   @Post(':id/assign-downstream')
   @Roles(UserRole.ADMIN)
   assignDownstream(
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: AssignDownstreamDto,
   ) {
-    return this.customers.assignDownstream(id, dto.downstreamSalesUserId);
+    return this.customers.assignDownstream(user, id, dto.downstreamSalesUserId);
   }
 
   @Post(':id/follow-ups')

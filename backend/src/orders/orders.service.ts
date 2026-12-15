@@ -20,6 +20,7 @@ import { CommissionsService } from '../commissions/commissions.service';
 import { AuthUser } from '../auth/current-user.decorator';
 import { customerScopeWhere } from '../common/scope';
 import { customerSearchSelect } from '../common/customer-identity';
+import { auditOrderMutation } from '../common/order-activity';
 import { nextPairedNo } from '../common/util';
 import { roundMoney } from '../common/finance';
 import { readPage } from '../common/read-page';
@@ -168,6 +169,7 @@ export class OrdersService {
       await tx.payment.create({
         data: {
           paymentNo: firstPayNo,
+          createdAt: o.createdAt,
           customerId: dto.customerId,
           orderId: o.id,
           amount: dto.firstPaymentAmount,
@@ -186,6 +188,7 @@ export class OrdersService {
         await tx.payment.create({
           data: {
             paymentNo: tailPayNo!,
+            createdAt: o.createdAt,
             customerId: dto.customerId,
             orderId: o.id,
             amount: dto.tailPaymentAmount!,
@@ -202,7 +205,7 @@ export class OrdersService {
     });
 
     // 客户主状态按订单聚合（新签约 → 已签约）
-    await this.customers.recomputeMainStatus(dto.customerId);
+    await this.customers.recomputeMainStatus(dto.customerId, user);
     return this.get(user, order.id);
   }
 
@@ -330,19 +333,25 @@ export class OrdersService {
       throw new BadRequestException('调整后的应收金额不能小于固定返佣金额');
     }
     const unpaid = roundMoney(receivable - Number(o.paidAmount));
-    await this.prisma.order.update({
-      where: { id },
-      data: {
-        unitPrice,
-        quantity,
-        originalPrice: original,
-        discountAmount: discount,
-        contractNo: dto.contractNo,
-        signedAt: dto.signedAt ? new Date(dto.signedAt) : undefined,
-        remark: dto.remark,
-        receivableAmount: receivable,
-        unpaidAmount: unpaid,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({
+        where: { id },
+        data: {
+          unitPrice,
+          quantity,
+          originalPrice: original,
+          discountAmount: discount,
+          contractNo: dto.contractNo,
+          signedAt: dto.signedAt ? new Date(dto.signedAt) : undefined,
+          remark: dto.remark,
+          receivableAmount: receivable,
+          unpaidAmount: unpaid,
+        },
+      });
+      await auditOrderMutation(tx, user.id, id, 'UPDATE_ORDER', o, updated, [
+        'contractNo', 'signedAt', 'unitPrice', 'quantity', 'originalPrice',
+        'discountAmount', 'receivableAmount', 'unpaidAmount', 'remark',
+      ]);
     });
     if (amountChanged && commission) {
       await this.commissions.onOrderAmountChanged(id);
@@ -363,11 +372,11 @@ export class OrdersService {
     ) {
       throw new BadRequestException('该订单已终止/完成，无法开始服务');
     }
-    await this.prisma.order.update({
-      where: { id },
-      data: { status: OrderStatus.IN_SERVICE },
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({ where: { id }, data: { status: OrderStatus.IN_SERVICE } });
+      await auditOrderMutation(tx, user.id, id, 'START_SERVICE', o, updated, ['status']);
     });
-    await this.customers.recomputeMainStatus(o.customerId);
+    await this.customers.recomputeMainStatus(o.customerId, user);
     return this.get(user, id);
   }
 
@@ -376,11 +385,11 @@ export class OrdersService {
     if (o.status !== OrderStatus.IN_SERVICE) {
       throw new BadRequestException('仅服务中的订单可完成服务');
     }
-    await this.prisma.order.update({
-      where: { id },
-      data: { status: OrderStatus.COMPLETED },
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({ where: { id }, data: { status: OrderStatus.COMPLETED } });
+      await auditOrderMutation(tx, user.id, id, 'COMPLETE_SERVICE', o, updated, ['status']);
     });
-    await this.customers.recomputeMainStatus(o.customerId);
+    await this.customers.recomputeMainStatus(o.customerId, user);
     // 结算条件=服务完成后 → 触发该订单分成进入待审核
     await this.commissions.onServiceCompleted(o.id);
     return this.get(user, id);
@@ -445,7 +454,7 @@ export class OrdersService {
       if (error?.code === 'P2034') throw new ConflictException('订单或结算记录正在更新，请刷新后重试');
       throw error;
     });
-    await this.customers.recomputeMainStatus(customerId);
+    await this.customers.recomputeMainStatus(customerId, user);
     return { ok: true };
   }
 }
