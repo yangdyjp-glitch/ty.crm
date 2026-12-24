@@ -1,4 +1,5 @@
-import { createElement } from 'react'
+import { createElement, Suspense } from 'react'
+import { warmPage } from '../pages/loaders'
 import { Density } from '../components/Density'
 import { Layout, Menu } from 'antd'
 import { useEffect, useState } from 'react'
@@ -49,15 +50,19 @@ export default function AppLayout() {
   const main = visible.filter((n) => !n.admin)
   const admin = visible.filter((n) => n.admin)
 
+  const menuItem = (n: Item) => ({
+    key: n.key, label: rowLabel(n.cn, n.en),
+    onMouseEnter: () => warmPage(n.key), onFocus: () => warmPage(n.key),
+  })
   const items: MenuProps['items'] = [
-    ...main.map((n) => ({ key: n.key, label: rowLabel(n.cn, n.en) })),
+    ...main.map(menuItem),
     ...(admin.length
       ? [
           { type: 'divider' as const, style: { borderColor: 'rgba(255,255,255,0.18)', margin: '10px 16px' } },
           {
             type: 'group' as const,
-            label: <span style={{ fontSize: 10, letterSpacing: 2, color: 'rgba(255,255,255,0.55)' }}>管理 · ADMIN</span>,
-            children: admin.map((n) => ({ key: n.key, label: rowLabel(n.cn, n.en) })),
+            label: <span>管理</span>,
+            children: admin.map(menuItem),
           },
         ]
       : []),
@@ -113,7 +118,9 @@ export default function AppLayout() {
         <ImpersonationBanner />
         <header className="ty-topbar"><div className="ty-crumb"><HomeOutlined /><span>集团工作台</span><RightOutlined />{createElement('tyai-module', null, 'CRM')}<RightOutlined /><strong>{isDetail ? (loc.pathname.startsWith('/orders/') ? '订单详情' : '客户详情') : loc.pathname === '/customers' ? '客户列表' : current?.cn || '仪表盘'}</strong></div>{user && <Density key={user.id} account={user.id} canAdjust={role === 'ADMIN'} />}<span className="ty-day"><CalendarOutlined />{new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}</span></header>
         <Layout.Content className={loc.pathname === '/customers' ? undefined : 'crm-workspace'} style={{ margin: 12, padding: 16, overflow: 'auto' }}>
-          <Outlet context={overview} />
+          <Suspense key={loc.pathname} fallback={<div className="desk-loading" role="status">正在加载页面…</div>}>
+            <Outlet context={overview} />
+          </Suspense>
         </Layout.Content>
       </Layout>
     </Layout>

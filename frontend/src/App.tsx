@@ -3,21 +3,22 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { Component, lazy, Suspense, type ReactNode } from 'react'
 import { useAuth } from './auth/AuthContext'
 import { inPortal } from './portal'
+import AppLayout from './layout/AppLayout'
+import Dashboard from './pages/Dashboard'
+import { pages } from './pages/loaders'
 
 const Login = lazy(() => import('./pages/Login'))
-const AppLayout = lazy(() => import('./layout/AppLayout'))
-const Dashboard = lazy(() => import('./pages/Dashboard'))
-const Customers = lazy(() => import('./pages/Customers'))
+const Customers = pages['/customers'].Page
 const CustomerDetail = lazy(() => import('./pages/CustomerDetail'))
-const Channels = lazy(() => import('./pages/Channels'))
-const Products = lazy(() => import('./pages/Products'))
-const Orders = lazy(() => import('./pages/Orders'))
+const Channels = pages['/channels'].Page
+const Products = pages['/products'].Page
+const Orders = pages['/orders'].Page
 const OrderDetail = lazy(() => import('./pages/OrderDetail'))
-const PaymentsAndRefunds = lazy(() => import('./pages/PaymentsAndRefunds'))
-const Commissions = lazy(() => import('./pages/Commissions'))
-const Reports = lazy(() => import('./pages/Reports'))
-const Users = lazy(() => import('./pages/Users'))
-const AuditLogs = lazy(() => import('./pages/AuditLogs'))
+const PaymentsAndRefunds = pages['/payments'].Page
+const Commissions = pages['/commissions'].Page
+const Reports = pages['/reports'].Page
+const Users = pages['/users'].Page
+const AuditLogs = pages['/audit-logs'].Page
 
 class AppErrorBoundary extends Component<
   { children: ReactNode },
