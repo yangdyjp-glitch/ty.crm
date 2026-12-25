@@ -45,6 +45,7 @@ function setup(orders = [order()], config = channel(), ledger = []) {
   let transactionOptions;
   const tx = {
     $queryRaw: async () => [],
+    acquisitionChannel: { findFirst: async () => ({ id: 8, name: '员工推荐' }) },
     channel: { findFirst: async () => config },
     customer: {
       findFirst: async () => state.customer,
@@ -109,9 +110,30 @@ test('customer update moves unpaid agent-net commission to Shanghai atomically, 
   assert.equal(JSON.parse(audit.newValue).channelId, 6);
 });
 
+const toSelf = { sourceCategory: 'SELF', channelId: null, acquisitionChannelId: 8, expectedUpdatedAt: version.toISOString() };
+const toThirdParty = { sourceCategory: 'ENTERPRISE_THIRD_PARTY', channelId: 6, acquisitionChannelId: null, expectedUpdatedAt: version.toISOString() };
+async function preview(h, payload) {
+  const before = structuredClone(h.state());
+  let result;
+  await assert.rejects(h.service.update(operator, target.id, payload), e => {
+    result = e.getResponse();
+    return result.code === 'CHANNEL_REVIEW_REQUIRED';
+  });
+  assert.deepEqual(h.state(), before);
+  assert.match(result.fingerprint, /^[0-9a-f]{64}$/);
+  return result;
+}
+
+async function confirmChange(h, payload) {
+  const { fingerprint } = await preview(h, payload);
+  return h.service.update(operator, target.id, {
+    ...payload, channelPreviewFingerprint: fingerprint, channelChangeReason: '核实渠道录入错误',
+  });
+}
+
 test('new customer channel pricing replaces the old rate and invalidates old approval', async () => {
   const h = setup([companyOrder()], channel({ defaultCommissionRate: 20, fundSettlementMode: 'COMPANY_REBATE' }));
-  await syncCustomerChannel(h.tx, target, operator.id);
+  await confirmChange(h, toThirdParty);
   const c = h.state().orders[0].commission;
   assert.equal(c.commissionRateSnapshot, 20);
   assert.equal(c.payableAmount, 6000);
@@ -122,7 +144,7 @@ test('new customer channel pricing replaces the old rate and invalidates old app
 
 test('each-payment pricing retains both installments and only confirmed receipts become due', async () => {
   const h = setup([companyOrder()], channel({ fundSettlementMode: 'COMPANY_REBATE', settlementCondition: 'ON_EACH_PAYMENT', defaultCommissionRate: 20 }));
-  await syncCustomerChannel(h.tx, target, operator.id);
+  await confirmChange(h, toThirdParty);
   const c = h.state().orders[0].commission;
   assert.equal(c.payableAmount, 7200);
   assert.equal(c.calcBaseAmount, 36000);
@@ -140,7 +162,7 @@ test('already fulfilled full-payment and service-completion conditions become pe
     const o = companyOrder(36000);
     o.status = 'COMPLETED';
     const h = setup([o], channel({ fundSettlementMode: 'COMPANY_REBATE', settlementCondition: condition }));
-    await syncCustomerChannel(h.tx, target, operator.id);
+    await confirmChange(h, toThirdParty);
     assert.equal(h.state().orders[0].commission.status, 'PENDING_REVIEW');
   }
 });
@@ -185,9 +207,72 @@ test('same-channel profile edits leave historical paid commission and settlement
   assert.equal(h.state().audits.filter((a) => a.relatedType === 'Commission').length, 0);
 });
 
-test('changing fund mode after a receipt requires a history preview', async () => {
-  const h = setup([companyOrder()], channel());
-  await assert.rejects(syncCustomerChannel(h.tx, target, operator.id), /先核对历史分成/);
+test('received and delivered orders can change to employee referral without rewriting receipts or service state', async () => {
+  for (const o of [companyOrder(), companyOrder(36000), companyOrder(0)]) {
+    if (o.paidAmount !== 30000) o.status = 'COMPLETED';
+    const h = setup([o]);
+    const { rows } = await preview(h, toSelf);
+    assert.deepEqual(rows, [{
+      orderNo: o.orderNo, status: o.status, currency: 'CNY', received: o.paidAmount,
+      oldMode: 'COMPANY_REBATE', newMode: 'COMPANY_DIRECT', oldCommission: 14400, newCommission: null,
+    }]);
+    const customer = await confirmChange(h, toSelf);
+    assert.equal(customer.sourceCategory, 'SELF');
+    assert.equal(customer.channelId, null);
+    assert.equal(customer.acquisitionChannelId, 8);
+    assert.equal(customer.channelNameSnapshot, null);
+    assert.equal(customer.commissionRateSnapshot, null);
+    assert.equal('channelPreviewFingerprint' in customer, false);
+    const updated = h.state().orders[0];
+    assert.equal(updated.fundSettlementMode, 'COMPANY_DIRECT');
+    assert.equal(updated.hasCommission, false);
+    assert.ok(updated.commission.deletedAt);
+    assert.equal(updated.commission.reviewedById, null);
+    for (const field of ['payments','status','receivableAmount','paidAmount','unpaidAmount']) {
+      assert.deepEqual(updated[field], o[field]);
+    }
+    const { audits } = h.state();
+    assert.deepEqual([...new Set(audits.map(a => a.relatedType))].sort(), ['Commission','Customer','Order']);
+    assert.ok(audits.every(a => a.operatorId === operator.id && a.reason === '核实渠道录入错误'));
+  }
+});
+
+test('zero-rate agent settlement permits a reviewed correction and a safe reversal', async () => {
+  const o = order({ paidAmount: 30000, unpaidAmount: 6000 });
+  o.payments[0].confirmStatus = 'CONFIRMED';
+  Object.assign(o.commission, { commissionRateSnapshot: 0, payableAmount: 0, unpaidAmount: 0 });
+  const h = setup([o], channel({ defaultCommissionRate: 0 }));
+  const customer = await confirmChange(h, toSelf);
+  assert.equal(h.state().orders[0].hasCommission, false);
+  await confirmChange(h, { ...toThirdParty, expectedUpdatedAt: customer.updatedAt.toISOString() });
+  assert.equal(h.state().orders[0].commission.deletedAt, null);
+  assert.equal(h.state().orders[0].commission.channelId, 6);
+  assert.equal(h.state().orders[0].commission.id, o.commission.id);
+});
+
+test('admin review binds target and payment versions and requires an audit reason', async () => {
+  const h = setup([companyOrder()]);
+  const { fingerprint } = await preview(h, toSelf);
+  const confirmed = { ...toSelf, channelPreviewFingerprint: fingerprint, channelChangeReason: '更正' };
+  await assert.rejects(h.service.update(operator, target.id, { ...confirmed, channelChangeReason: ' ' }), /更正原因/);
+  await assert.rejects(h.service.update({ ...operator, role: 'SALES' }, target.id, confirmed), e => e.getStatus() === 403);
+  assert.notEqual((await preview(h, { ...confirmed, acquisitionChannelId: 9 })).fingerprint, fingerprint);
+  h.state().orders[0].payments[0].updatedAt = new Date('2026-12-20T00:00:00Z');
+  assert.notEqual((await preview(h, confirmed)).fingerprint, fingerprint);
+  h.state().orders[0].commission.paidAmount = 10;
+  await assert.rejects(h.service.update(operator, target.id, confirmed), /已结算/);
+  assert.equal(h.state().audits.length, 0);
+});
+
+test('one protected order blocks the batch and a new channel cannot invent deductions', async () => {
+  const second = order({ id: 58, orderNo: 'DD000207' });
+  second.commission.paidAmount = 100;
+  const h = setup([companyOrder(), second]);
+  await assert.rejects(h.service.update(operator, target.id, toSelf), /DD000207/);
+  assert.equal(h.state().orders[0].commission.deletedAt, null);
+  assert.equal(h.state().audits.length, 0);
+  const net = setup([companyOrder()], channel());
+  await assert.rejects(net.service.update(operator, target.id, toThirdParty), /追溯代扣/);
 });
 
 test('self-acquired unpaid order gains a commission, or loses an unpaid commission when changed to self-acquired', async () => {

@@ -429,7 +429,7 @@ export class CustomersService {
     return this.prisma.$transaction(async (tx) => {
       await this.lockWrites(tx);
       const current = await this.loadForWrite(tx, user, id, dto.expectedUpdatedAt);
-      const { expectedUpdatedAt: _version, discoveredAt, ...fields } = dto;
+      const { expectedUpdatedAt, discoveredAt, channelPreviewFingerprint, channelChangeReason, ...fields } = dto;
       const data: Prisma.CustomerUncheckedUpdateInput = { ...fields };
       if (dto.realName !== undefined) {
         if (!dto.realName?.trim()) throw new BadRequestException('真实姓名不能为空');
@@ -461,12 +461,20 @@ export class CustomersService {
           }));
         }
       }
+      let adjustmentReason: string | undefined;
       if (data.channelId !== undefined && data.channelId !== current.channelId) {
-        await syncCustomerChannel(tx, {
+        adjustmentReason = await syncCustomerChannel(tx, {
           id, customerNo: current.customerNo, channelId: data.channelId as number | null,
-        }, user.id);
+        }, user.id, {
+          admin: user.role === UserRole.ADMIN, expectedUpdatedAt,
+          previousChannelId: current.channelId,
+          acquisitionChannelId: data.acquisitionChannelId as number | null,
+          fingerprint: channelPreviewFingerprint, reason: channelChangeReason,
+        });
+      } else if (channelPreviewFingerprint) {
+        throw new ConflictException('客户渠道已变化，请重新核对');
       }
-      return this.saveWithAudit(tx, user, current, data);
+      return this.saveWithAudit(tx, user, current, data, new Date(), adjustmentReason);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15000 })
       .catch((error) => {
         if (error?.code === 'P2034') throw new ConflictException('客户或结算记录正在更新，请刷新后重试');
@@ -487,7 +495,7 @@ export class CustomersService {
   private async saveWithAudit(
     tx: Prisma.TransactionClient, user: AuthUser,
     current: { id: number; updatedAt: Date }, data: Prisma.CustomerUncheckedUpdateInput,
-    createdAt = new Date(),
+    createdAt = new Date(), reason?: string,
   ) {
     const updated = await tx.customer.update({ where: { id: current.id }, data: {
       ...data, updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)),
@@ -497,7 +505,7 @@ export class CustomersService {
     const changes = Object.keys(data).filter((field) => field !== 'normalizedName' && JSON.stringify(before[field]) !== JSON.stringify(after[field]));
     if (changes.length) await tx.auditLog.createMany({ data: changes.map((fieldName) => ({
       operatorId: user.id, relatedType: 'Customer', relatedId: current.id, action: 'UPDATE_CUSTOMER', createdAt,
-      fieldName, oldValue: JSON.stringify(before[fieldName] ?? null), newValue: JSON.stringify(after[fieldName] ?? null),
+      fieldName, oldValue: JSON.stringify(before[fieldName] ?? null), newValue: JSON.stringify(after[fieldName] ?? null), reason,
     })) });
     return updated;
   }

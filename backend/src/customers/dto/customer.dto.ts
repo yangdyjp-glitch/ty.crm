@@ -58,6 +58,8 @@ export class CustomerIdentityDto {
 }
 
 export class UpdateCustomerDto extends CustomerVersionDto {
+  @IsOptional() @IsString() @MaxLength(64) channelPreviewFingerprint?: string;
+  @IsOptional() @IsString() @MaxLength(200) channelChangeReason?: string;
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsString() realName?: string;
   @IsOptional() @IsString() nickname?: string;
