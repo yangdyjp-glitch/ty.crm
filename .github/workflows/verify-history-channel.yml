@@ -31,6 +31,9 @@ jobs:
       - name: Frontend
         working-directory: frontend
         run: npm ci --no-fund --no-audit && npm run build && npm test
+      - name: Install backend and prepare disposable schema
+        working-directory: backend
+        run: npm ci --no-fund --no-audit && npx prisma db push --skip-generate
       - name: Backend
         working-directory: backend
-        run: npm ci --no-fund --no-audit && npx prisma db push --skip-generate && npm test
+        run: npm test
