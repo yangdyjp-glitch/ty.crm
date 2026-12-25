@@ -1,3 +1,5 @@
+import { CustomerEditor } from '../components/CustomerEditor'
+import type { EditableCustomer, SourceCategory } from '../api/customerEdit'
 import { Facts, Note } from '../components/PreviewFields'
 import { usePreview } from '../components/Preview'
 import { PreviewData } from '../components/PreviewData'
@@ -38,42 +40,15 @@ import {
 import {
   CUSTOMER_STATUS_LABEL,
   CUSTOMER_STATUS_STYLE,
-  FUND_MODE_LABEL,
-  ORDER_STATUS_LABEL,
-  fmtMoney,
   INTENTION_LABEL,
   SOURCE_LABEL,
   fmtDate,
   todayDate,
 } from '../api/types'
 
-type SourceCategory =
-  | 'SELF'
-  | 'INDIVIDUAL_THIRD_PARTY'
-  | 'ENTERPRISE_THIRD_PARTY'
-
-interface ChannelReference {
-  id: number
-  name: string
-  channelType?: string
-}
-
-interface CustomerRow {
-  id: number
-  customerNo: string
-  name: string
-  realName?: string | null
-  sourceCategory: SourceCategory
-  mainStatus: string
-  intentionLevel?: string | null
-  discoveredAt?: string | null
-  createdAt: string
-  updatedAt: string
-  salesOwners: NamedOption[]
+interface CustomerRow extends EditableCustomer {
   ownerUserId?: number | null
   ownerName?: string | null
-  channel?: ChannelReference | null
-  acquisitionChannel?: ChannelReference | null
 }
 
 interface CustomerListResponse {
@@ -111,36 +86,6 @@ interface CustomerFormValues {
   mainStatus: string
   discoveredAt?: string
   remark?: string
-}
-
-interface CustomerUpdatePayload {
-  expectedUpdatedAt: string
-  name?: string
-  realName?: string
-  intentionLevel: string | null
-  mainStatus: string
-  sourceCategory: SourceCategory
-  channelId: number | null
-  acquisitionChannelId: number | null
-  discoveredAt?: string
-  channelPreviewFingerprint?: string
-  channelChangeReason?: string
-}
-
-interface ChannelReview {
-  code: 'CHANNEL_REVIEW_REQUIRED'
-  message: string
-  fingerprint: string
-  rows: Array<{
-    orderNo: string
-    status: string
-    currency: string
-    received: number
-    oldMode: string
-    newMode: string
-    oldCommission: number | null
-    newCommission: number | null
-  }>
 }
 
 interface DuplicateCustomer {
@@ -268,10 +213,6 @@ function Directory() {
   const [acq, setAcq] = useState<NamedOption[]>([])
   const [sales, setSales] = useState<NamedOption[]>([])
   const [editCust, setEditCust] = useState<CustomerRow | null>(null)
-  const [editForm] = Form.useForm<CustomerFormValues>()
-  const [editSourceCat, setEditSourceCat] = useState<SourceCategory>('SELF')
-  const [review, setReview] = useState<{ preview: ChannelReview; payload: CustomerUpdatePayload; target: string }>()
-  const [changeReason, setChangeReason] = useState('')
   const [inlineUpdatingId, setInlineUpdatingId] = useState<number | null>(null)
   const [bodyHeight, setBodyHeight] = useState(320)
   useEffect(() => {
@@ -308,7 +249,6 @@ function Directory() {
   const canManageSales = user?.role === 'MARKET' || user?.role === 'BUSINESS_SUPERVISOR' || user?.role === 'ADMIN'
   const canCreate = canManageSales || user?.role === 'SALES'
   const canJoin = user?.role === 'SALES' || user?.role === 'BUSINESS_SUPERVISOR'
-  const canEditCustomerName = user?.role === 'BUSINESS_SUPERVISOR' || user?.role === 'ADMIN'
 
   const reload = () => {
     position.current = readPosition()
@@ -528,77 +468,9 @@ function Directory() {
     }
   }
 
-  const openQuickEdit = async (customer: CustomerRow) => {
-    const [channelOptions, acquisitionOptions] = await Promise.all([
-      loadChannelOptions().catch(() => []), loadAcqChannels().catch(() => []),
-    ])
-    setChannels(channelOptions)
-    setAcq(acquisitionOptions)
-    setEditSourceCat(customer.sourceCategory)
-    editForm.setFieldsValue({
-      name: customer.name,
-      realName: customer.realName ?? customer.name,
-      intentionLevel: customer.intentionLevel ?? undefined,
-      mainStatus: customer.mainStatus,
-      sourceCategory: customer.sourceCategory,
-      channelId: customer.channel?.id,
-      acquisitionChannelId: customer.acquisitionChannel?.id
-        ?? (customer.sourceCategory === 'SELF' ? defaultAcquisitionChannelId(acquisitionOptions) : undefined),
-      discoveredAt: fmtDate(customer.discoveredAt ?? customer.createdAt),
-    })
-    setEditCust(customer)
-  }
-  const submitQuickEdit = async () => {
-    const v = await editForm.validateFields()
-    if (!editCust) return
-    const payload: CustomerUpdatePayload = {
-      expectedUpdatedAt: editCust.updatedAt,
-      intentionLevel: v.intentionLevel ?? null,
-      mainStatus: v.mainStatus,
-      sourceCategory: v.sourceCategory,
-      channelId: v.sourceCategory === 'SELF' ? null : (v.channelId ?? null),
-      acquisitionChannelId: v.sourceCategory === 'SELF' ? (v.acquisitionChannelId ?? null) : null,
-    }
-    if (v.discoveredAt !== fmtDate(editCust.discoveredAt ?? editCust.createdAt)) payload.discoveredAt = v.discoveredAt
-    if (canEditCustomerName && v.name !== editCust.name) payload.name = v.name
-    if (v.realName?.trim() !== (editCust.realName ?? editCust.name)) payload.realName = v.realName?.trim()
-    await saveEdit(payload)
-  }
-
-  const saveEdit = async (payload: CustomerUpdatePayload) => {
-    if (!editCust || submitting) return
-    setSubmitting(true)
-    try {
-      await client.patch(`/customers/${editCust.id}`, payload)
-      feedback.confirm(editCust.id)
-      message.success('已修改')
-      setReview(undefined)
-      setEditCust(null)
-      reload()
-    } catch (error: unknown) {
-      const preview = axios.isAxiosError<ChannelReview>(error) && error.response?.data
-      if (preview && preview.code === 'CHANNEL_REVIEW_REQUIRED') {
-        const name = payload.sourceCategory === 'SELF'
-          ? acq.find(a => a.id === payload.acquisitionChannelId)?.name
-          : channels.find(c => c.id === payload.channelId)?.name
-        setChangeReason('')
-        setReview({ preview, payload, target: [SOURCE_LABEL[payload.sourceCategory], name].filter(Boolean).join(' · ') })
-        return
-      }
-      message.error(apiErrorMessage(error, '操作失败'))
-      if (axios.isAxiosError(error) && error.response?.status === 409) {
-        setReview(undefined)
-        setEditCust(null)
-        reload()
-      }
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
   const updateInline = async (
     id: number,
-    payload: Pick<CustomerUpdatePayload, 'mainStatus'> | Pick<CustomerUpdatePayload, 'intentionLevel'>,
+    payload: Pick<CustomerRow, 'mainStatus'> | Pick<CustomerRow, 'intentionLevel'>,
   ) => {
     setInlineUpdatingId(id)
     try {
@@ -670,9 +542,7 @@ function Directory() {
       filterSearch: true,
       key:'sources', filteredValue:filters.sources || null,
       render: (_value: unknown, customer) => (
-        <a onClick={() => openQuickEdit(customer)}>
-          {sourceChannelLabel(customer)}
-        </a>
+        canCreate ? <a onClick={() => setEditCust(customer)}>{sourceChannelLabel(customer)}</a> : sourceChannelLabel(customer)
       ),
     },
     {
@@ -739,7 +609,7 @@ function Directory() {
       render: (_value: unknown, customer) => (
         <div className="directory-actions">
           <ActionBtn tone="view" onClick={() => openCustomer(customer.id)}>详情</ActionBtn>
-          {canCreate && <ActionBtn tone="edit" onClick={() => openQuickEdit(customer)}>修改</ActionBtn>}
+          {canCreate && <ActionBtn tone="edit" onClick={() => setEditCust(customer)}>修改</ActionBtn>}
           {user?.role === 'ADMIN' && <Dropdown trigger={['click']} placement="bottomRight"
             menu={{items:[{key:'delete',label:'删除客户',danger:true}],onClick:()=>Modal.confirm({
               title:'确认删除客户？', content:customer.customerNo+' · '+customer.name+'，此操作不可撤销。',
@@ -934,64 +804,10 @@ function Directory() {
         </Form.Item>}
       </Modal>
 
-      <Modal title="修改客户" open={!!editCust} onCancel={() => { if (!submitting && !review) setEditCust(null) }} onOk={submitQuickEdit} confirmLoading={submitting} okText={submitting ? '处理中…' : '确定'} maskClosable={false} cancelButtonProps={{ disabled: submitting }} destroyOnClose>
-        <Form form={editForm} layout="vertical">
-          <Form.Item name="name" label="客户称呼" rules={[{ required: true, whitespace: true, message: '请输入客户称呼' }]}>
-            <Input disabled={!canEditCustomerName} />
-          </Form.Item>
-          <Form.Item name="realName" label="真实姓名" rules={[{ required: true, whitespace: true, message: '请输入真实姓名' }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="intentionLevel" label="意向">
-            <Select allowClear options={Object.entries(INTENTION_LABEL).map(([k, v]) => ({ value: k, label: v }))} />
-          </Form.Item>
-          <Form.Item name="mainStatus" label="状态" rules={[{ required: true }]}>
-            <Select options={customerStatusOptions} />
-          </Form.Item>
-          <Form.Item name="discoveredAt" label="时间">
-            <Input type="date" />
-          </Form.Item>
-          <Form.Item name="sourceCategory" label="来源" rules={[{ required: true }]}>
-            <Select onChange={(value: SourceCategory) => { setEditSourceCat(value); editForm.setFieldValue('channelId', undefined); editForm.setFieldValue('acquisitionChannelId', value === 'SELF' ? defaultAcquisitionChannelId(acq) : undefined) }} options={Object.entries(SOURCE_LABEL).map(([k, v]) => ({ value: k, label: v }))} />
-          </Form.Item>
-          {editSourceCat === 'SELF' ? (
-            <Form.Item name="acquisitionChannelId" label="获取渠道" rules={[{ required: true, message: '请选择获取渠道' }]}>
-              <Select options={acq.map((a) => ({ value: a.id, label: a.name }))} />
-            </Form.Item>
-          ) : (
-            <Form.Item name="channelId" label="第三方渠道" rules={[{ required: true }]}>
-              <Select
-                labelRender={({ value, label }) => label ?? (value === editCust?.channel?.id ? editCust?.channel?.name : value)}
-                options={channels.filter((c) => (editSourceCat === 'INDIVIDUAL_THIRD_PARTY' ? c.channelType === 'INDIVIDUAL' : c.channelType === 'ENTERPRISE')).map((c) => ({ value: c.id, label: c.name }))}
-              />
-            </Form.Item>
-          )}
-        </Form>
-      </Modal>
-      {review && editCust && (
-        <Modal open title="核对历史订单的渠道变更" width={680}
-          maskClosable={false} closable={!submitting} keyboard={!submitting}
-          onCancel={() => setReview(undefined)} cancelText="返回修改" cancelButtonProps={{ disabled: submitting }}
-          confirmLoading={submitting} okText="确认更正渠道" okButtonProps={{ disabled: !changeReason.trim() }}
-          onOk={() => saveEdit({ ...review.payload, channelPreviewFingerprint: review.preview.fingerprint, channelChangeReason: changeReason.trim() })}>
-          <p><strong>{editCust.name}</strong> · {editCust.customerNo}</p>
-          <p>{sourceChannelLabel(editCust)} → <strong>{review.target}</strong></p>
-          <Alert showIcon type="warning" message={review.preview.message}
-            description={`本次涉及该客户的 ${review.preview.rows.length} 笔订单。已收金额和服务状态保持不变，未结算分成将按新渠道重新计算或取消，原分成审核结果失效。`} />
-          <Table size="small" rowKey="orderNo" pagination={false} scroll={{ x: 540, y: 260 }}
-            style={{ margin: '16px 0' }} dataSource={review.preview.rows} columns={[
-              { title: '订单', render: (_, r) => <>{r.orderNo}<br />{ORDER_STATUS_LABEL[r.status] || r.status}</> },
-              { title: '已收金额', render: (_, r) => <>{r.currency} {fmtMoney(r.received)}</> },
-              { title: '结算方式', render: (_, r) => r.oldMode === r.newMode ? FUND_MODE_LABEL[r.oldMode]
-                : <>{FUND_MODE_LABEL[r.oldMode]}<br />→ {FUND_MODE_LABEL[r.newMode]}</> },
-              { title: '应付分成（同币种）', render: (_, r) =>
-                <>{r.oldCommission == null ? '无' : fmtMoney(r.oldCommission)} → {r.newCommission == null ? '无' : fmtMoney(r.newCommission)}</> },
-            ]} />
-          <label htmlFor="channel-change-reason">更正原因（必填，记入修改记录）</label>
-          <Input.TextArea id="channel-change-reason" maxLength={200} rows={2} showCount
-            value={changeReason} onChange={event => setChangeReason(event.target.value)} disabled={submitting} />
-        </Modal>
-      )}
+      {editCust && <CustomerEditor customer={editCust} compact
+        onCancel={() => setEditCust(null)}
+        onSaved={() => { feedback.confirm(editCust.id); setEditCust(null); reload() }}
+        onStale={() => { setEditCust(null); reload() }} />}
     </div>
   )
 }

@@ -8,6 +8,7 @@ import {
 import {
   AssignmentStatus,
   type AuditLog,
+  type Customer,
   CustomerMainStatus,
   IntentionLevel,
   OrderStatus,
@@ -374,12 +375,16 @@ export class CustomersService {
     const userIds = [...new Set(c.followUps.flatMap(f =>
       f.importedAuthorName == null && f.followUserId != null ? [f.followUserId] : [],
     ))];
+    if (c.problemHandlerId) userIds.push(c.problemHandlerId);
+    if (user.role === UserRole.ADMIN && c.downstreamSalesUserId) userIds.push(c.downstreamSalesUserId);
     const [operators, changes] = await Promise.all([
       userIds.length ? this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : [],
       includeChanges ? this.readChanges(id) : undefined,
     ]);
     const names = new Map<number, string>(operators.map(({ id, name }) => [id, name] as const));
     return { ...c,
+      problemHandlerName: c.problemHandlerId ? names.get(c.problemHandlerId) : null,
+      downstreamSalesName: user.role === UserRole.ADMIN && c.downstreamSalesUserId ? names.get(c.downstreamSalesUserId) : null,
       salesOwners: c.salesMembers.map((member) => member.user),
       followUps: c.followUps.map((follow) => ({ ...follow, operatorName: follow.importedAuthorName
         ?? (follow.followUserId == null ? undefined : names.get(follow.followUserId)) ?? '未知用户' })),
@@ -429,8 +434,31 @@ export class CustomersService {
     return this.prisma.$transaction(async (tx) => {
       await this.lockWrites(tx);
       const current = await this.loadForWrite(tx, user, id, dto.expectedUpdatedAt);
-      const { expectedUpdatedAt, discoveredAt, channelPreviewFingerprint, channelChangeReason, ...fields } = dto;
+      const { expectedUpdatedAt, discoveredAt, nextFollowUpAt, salesUserIds,
+        channelPreviewFingerprint, channelChangeReason, ...fields } = dto;
+      const admin = user.role === UserRole.ADMIN;
+      const supervisor = user.role === UserRole.BUSINESS_SUPERVISOR;
+      const market = user.role === UserRole.MARKET;
+      if ((salesUserIds !== undefined || dto.marketOwnerName !== undefined) && !admin && !supervisor && !market) {
+        throw new ForbiddenException('无权调整客户负责人');
+      }
+      if (!admin && dto.downstreamSalesUserId !== undefined) throw new ForbiddenException('仅管理员可分配下游销售');
+      if (market && [nextFollowUpAt, dto.salesStage, dto.score, dto.hasProblem, dto.problemNote, dto.problemHandlerId]
+        .some(value => value !== undefined)) throw new ForbiddenException('无权调整销售跟进信息');
+      if (dto.downstreamSalesUserId != null && !await tx.user.findFirst({
+        where: { id: dto.downstreamSalesUserId, deletedAt: null, status: 'active', role: UserRole.DOWNSTREAM_SALES },
+        select: { id: true },
+      })) throw new BadRequestException('请选择启用的下游销售');
+      if (user.role === UserRole.SALES && dto.problemHandlerId != null && dto.problemHandlerId !== user.id) {
+        throw new ForbiddenException('销售仅可将自己设为问题处理人');
+      }
+      if (dto.problemHandlerId != null && !await tx.user.findFirst({
+        where: { id: dto.problemHandlerId, deletedAt: null, status: 'active',
+          ...(!admin && { role: { in: [UserRole.SALES, UserRole.BUSINESS_SUPERVISOR] } }),
+        }, select: { id: true },
+      })) throw new BadRequestException('请选择可用的问题处理人');
       const data: Prisma.CustomerUncheckedUpdateInput = { ...fields };
+      if (nextFollowUpAt !== undefined) data.nextFollowUpAt = nextFollowUpAt ? new Date(nextFollowUpAt) : null;
       if (dto.realName !== undefined) {
         if (!dto.realName?.trim()) throw new BadRequestException('真实姓名不能为空');
         data.realName = dto.realName.trim();
@@ -474,7 +502,10 @@ export class CustomersService {
       } else if (channelPreviewFingerprint) {
         throw new ConflictException('客户渠道已变化，请重新核对');
       }
-      return this.saveWithAudit(tx, user, current, data, new Date(), adjustmentReason);
+      const updated = Object.values(data).some(value => value !== undefined)
+        ? await this.saveWithAudit(tx, user, current, data, new Date(), adjustmentReason)
+        : current;
+      return salesUserIds !== undefined ? this.assignInTransaction(tx, user, updated, salesUserIds) : updated;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15000 })
       .catch((error) => {
         if (error?.code === 'P2034') throw new ConflictException('客户或结算记录正在更新，请刷新后重试');
@@ -514,7 +545,13 @@ export class CustomersService {
     return this.prisma.$transaction(async (tx) => {
       await this.lockWrites(tx);
       const current = await this.loadForWrite(tx, user, id, dto.expectedUpdatedAt);
-      const ids = await this.validateSales(tx, dto.salesUserIds);
+      return this.assignInTransaction(tx, user, current, dto.salesUserIds);
+    });
+  }
+
+  private async assignInTransaction(tx: Prisma.TransactionClient, user: AuthUser, current: Customer, salesUserIds: number[]) {
+      const id = current.id;
+      const ids = await this.validateSales(tx, salesUserIds);
       const existing = await tx.customerSales.findMany({ where: { customerId: id, removedAt: null }, include: { user: { select: { name: true } } } });
       if (current.ownerUserId === (ids[0] ?? null) &&
           current.assignmentStatus === (ids.length ? AssignmentStatus.ASSIGNED : AssignmentStatus.UNASSIGNED) &&
@@ -542,7 +579,6 @@ export class CustomersService {
         content: `当前销售：${owners.map((owner) => owner.name).join('、') || '未分配'}`, relatedType: 'Customer', relatedId: id,
       })) });
       return updated;
-    });
   }
 
   async assignDownstream(user: AuthUser, id: number, downstreamSalesUserId: number) {

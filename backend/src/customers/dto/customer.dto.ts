@@ -10,6 +10,8 @@ import {
   ArrayMaxSize,
   Min,
   MaxLength,
+  Max,
+  ValidateIf,
 } from 'class-validator';
 import {
   CustomerMainStatus,
@@ -58,9 +60,19 @@ export class CustomerIdentityDto {
 }
 
 export class UpdateCustomerDto extends CustomerVersionDto {
+  @IsOptional() @IsString() marketOwnerName?: string;
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray() @ArrayUnique() @ArrayMaxSize(20) @IsInt({ each: true }) @Min(1, { each: true }) salesUserIds?: number[];
+  @IsOptional() @IsInt() @Min(1) downstreamSalesUserId?: number | null;
+  @IsOptional() @IsEnum(SalesStage) salesStage?: SalesStage | null;
+  @IsOptional() @IsInt() @Min(-2147483648) @Max(2147483647) score?: number | null;
+  @IsOptional() @IsDateString() nextFollowUpAt?: string | null;
+  @ValidateIf((_, value) => value !== undefined) @IsBoolean() hasProblem?: boolean;
+  @IsOptional() @IsString() problemNote?: string;
+  @IsOptional() @IsInt() @Min(1) problemHandlerId?: number | null;
   @IsOptional() @IsString() @MaxLength(64) channelPreviewFingerprint?: string;
   @IsOptional() @IsString() @MaxLength(200) channelChangeReason?: string;
-  @IsOptional() @IsString() name?: string;
+  @ValidateIf((_, value) => value !== undefined) @IsString() name?: string;
   @IsOptional() @IsString() realName?: string;
   @IsOptional() @IsString() nickname?: string;
   @IsOptional() @IsString() phone?: string;
@@ -71,8 +83,8 @@ export class UpdateCustomerDto extends CustomerVersionDto {
   @IsOptional() @IsString() targetStage?: string;
   @IsOptional() @IsString() targetStartTime?: string;
   @IsOptional() @IsEnum(IntentionLevel) intentionLevel?: IntentionLevel;
-  @IsOptional() @IsEnum(CustomerMainStatus) mainStatus?: CustomerMainStatus;
-  @IsOptional() @IsEnum(SourceCategory) sourceCategory?: SourceCategory;
+  @ValidateIf((_, value) => value !== undefined) @IsEnum(CustomerMainStatus) mainStatus?: CustomerMainStatus;
+  @ValidateIf((_, value) => value !== undefined) @IsEnum(SourceCategory) sourceCategory?: SourceCategory;
   @IsOptional() @IsInt() channelId?: number;
   @IsOptional() @IsInt() acquisitionChannelId?: number;
   @IsOptional() @IsString() remark?: string;

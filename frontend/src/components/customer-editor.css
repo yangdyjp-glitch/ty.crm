@@ -1,0 +1,21 @@
+.crm-customer-editor {
+  max-height: calc(100dvh - 212px);
+  overflow-y: auto;
+  padding: 4px 10px 0 2px;
+}
+.crm-customer-editor .customer-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr));
+  gap: 0 16px;
+}
+.crm-customer-editor h3 {
+  margin: 6px 0 12px;
+  padding-bottom: 7px;
+  color: var(--desk-ink);
+  border-bottom: 1px solid var(--desk-line, #e6e9ee);
+  font-size: 15px;
+}
+.crm-customer-editor .ant-form-item {
+  min-width: 0;
+  margin-bottom: 14px;
+}

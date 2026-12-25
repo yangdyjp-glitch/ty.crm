@@ -439,6 +439,48 @@ test('shared sales end-to-end with real PostgreSQL', { skip: !url }, async (t) =
     assert.doesNotMatch(JSON.stringify(rows),/13300000000|private|跟进一次/);
   });
 
+  await t.test('detail edits validate permissions, save assignments atomically and support clearing fields', async () => {
+    const lead = await customers.create(a, { name: '客户资料编辑测试', sourceCategory: 'SELF' });
+    const base = { expectedUpdatedAt: lead.updatedAt.toISOString() };
+    const data = {
+      ...base, name: '更新后的称呼', realName: '测试姓名', nickname: '昵称', phone: '123', wechat: 'wx',
+      email: 'crm@example.test', countryRegion: '日本', educationLevel: '本科', targetStage: '硕士',
+      targetStartTime: '2027-04', marketOwnerName: '市场测试', salesUserIds: [a.id, b.id],
+      intentionLevel: 'A', salesStage: 'CONTACTED', hasProblem: true, problemNote: '资料待核实',
+      problemHandlerId: admin.id, score: 0, nextFollowUpAt: '2026-12-28T00:30:00.000Z', remark: '备注',
+    };
+    await assert.rejects(customers.update(a, lead.id, { ...base, salesUserIds: [b.id] }), rejectsStatus(403));
+    await assert.rejects(customers.update(a, lead.id, { ...base, downstreamSalesUserId: b.id }), rejectsStatus(403));
+    await assert.rejects(customers.update(admin, lead.id, { ...data, salesUserIds: [market.id] }), rejectsStatus(400));
+    const unchanged = await customers.get(admin, lead.id);
+    assert.equal(unchanged.name, lead.name);
+    assert.equal(unchanged.updatedAt.toISOString(), base.expectedUpdatedAt);
+    assert.equal(unchanged.changes.some(x => x.action === 'UPDATE_CUSTOMER'), false);
+    await customers.update(admin, lead.id, data);
+    const result = await customers.get(admin, lead.id);
+    assert.deepEqual(result.salesOwners.map(o => o.id), data.salesUserIds);
+    assert.equal(result.problemHandlerName, admin.name);
+    assert.equal(result.nextFollowUpAt.toISOString(), data.nextFollowUpAt);
+    assert.equal(result.targetStartTime, data.targetStartTime);
+    assert.equal(result.marketOwnerName, data.marketOwnerName);
+    assert.equal(result.score, 0);
+    assert.ok(result.changes.some(x => x.fieldName === 'educationLevel' && x.operatorId === admin.id));
+    assert.ok(result.changes.some(x => x.action === 'ASSIGN_CUSTOMER_SALES'));
+    await assert.rejects(customers.update(admin, lead.id, data), rejectsStatus(409));
+    await customers.update(admin, lead.id, {
+      expectedUpdatedAt: result.updatedAt.toISOString(), nextFollowUpAt: null, salesStage: null, phone: null,
+      salesUserIds: [], hasProblem: false, problemHandlerId: null, problemNote: null,
+    });
+    const cleared = await customers.get(admin, lead.id);
+    assert.equal(cleared.nextFollowUpAt, null);
+    assert.equal(cleared.phone, null);
+    assert.equal(cleared.salesStage, null);
+    assert.equal(cleared.hasProblem, false);
+    assert.equal(cleared.problemHandlerId, null);
+    assert.deepEqual(cleared.salesOwners, []);
+    assert.equal(cleared.assignmentStatus, 'UNASSIGNED');
+  });
+
   await t.test('channel correction on a completed and paid order is atomic, versioned and audited', async () => {
     const agent = await db.channel.create({ data: {
       channelNo: 'QD999999', name: '零分成渠道测试', channelType: 'ENTERPRISE',
@@ -451,7 +493,8 @@ test('shared sales end-to-end with real PostgreSQL', { skip: !url }, async (t) =
     await orders.startService(a, order.id);
     await orders.completeService(a, order.id);
     const customer = await db.customer.findUniqueOrThrow({ where: { id: lead.id } });
-    const dto = { expectedUpdatedAt: customer.updatedAt.toISOString(), sourceCategory: 'SELF', channelId: null, acquisitionChannelId: referral.id };
+    const dto = { expectedUpdatedAt: customer.updatedAt.toISOString(), sourceCategory: 'SELF', channelId: null,
+      acquisitionChannelId: referral.id, salesUserIds: [b.id], remark: '更正渠道及负责人' };
     const where = { orderId: order.id };
     const receipts = await db.payment.findMany({ where });
     const before = await db.order.findUniqueOrThrow({ where: { id: order.id } });
@@ -462,12 +505,17 @@ test('shared sales end-to-end with real PostgreSQL', { skip: !url }, async (t) =
     });
     assert.equal(preview.rows[0].received, 10000);
     assert.equal(preview.rows[0].status, 'COMPLETED');
-    assert.equal((await db.customer.findUniqueOrThrow({ where: { id: lead.id } })).channelId, agent.id);
+    const unconfirmed = await customers.get(admin, lead.id);
+    assert.equal(unconfirmed.channelId, agent.id);
+    assert.equal(unconfirmed.remark, customer.remark);
+    assert.deepEqual(unconfirmed.salesOwners.map(s => s.id), [a.id]);
     const reason = '测试交付后更正来源';
     const confirmed = { ...dto, channelPreviewFingerprint: preview.fingerprint, channelChangeReason: reason };
     const changed = await customers.update(admin, lead.id, confirmed);
     assert.equal(changed.acquisitionChannelId, referral.id);
     assert.equal(changed.channelId, null);
+    assert.equal(changed.remark, dto.remark);
+    assert.deepEqual((await customers.get(admin, lead.id)).salesOwners.map(s => s.id), [b.id]);
     const after = await db.order.findUniqueOrThrow({ where: { id: order.id } });
     assert.equal(after.fundSettlementMode, 'COMPANY_DIRECT');
     assert.equal(after.hasCommission, false);
