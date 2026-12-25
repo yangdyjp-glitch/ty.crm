@@ -438,4 +438,44 @@ test('shared sales end-to-end with real PostgreSQL', { skip: !url }, async (t) =
     assert.equal(new Set(rows.map(e=>e.id)).size,rows.length);
     assert.doesNotMatch(JSON.stringify(rows),/13300000000|private|跟进一次/);
   });
+
+  await t.test('channel correction on a completed and paid order is atomic, versioned and audited', async () => {
+    const agent = await db.channel.create({ data: {
+      channelNo: 'QD999999', name: '零分成渠道测试', channelType: 'ENTERPRISE',
+      defaultCommissionRate: 0, fundSettlementMode: 'AGENT_NET', settlementCondition: 'ON_SIGN',
+    } });
+    const referral = await db.acquisitionChannel.create({ data: { name: '员工推荐测试' } });
+    const lead = await customers.create(a, { ...identity, name: '渠道更正测试', channelId: agent.id });
+    const order = await orders.create(a, { customerId: lead.id, productId: product.id, currency: 'CNY', firstPaymentAmount: 10000 });
+    await payments.confirm(admin, order.payments[0].id);
+    await orders.startService(a, order.id);
+    await orders.completeService(a, order.id);
+    const customer = await db.customer.findUniqueOrThrow({ where: { id: lead.id } });
+    const dto = { expectedUpdatedAt: customer.updatedAt.toISOString(), sourceCategory: 'SELF', channelId: null, acquisitionChannelId: referral.id };
+    const where = { orderId: order.id };
+    const receipts = await db.payment.findMany({ where });
+    const before = await db.order.findUniqueOrThrow({ where: { id: order.id } });
+    let preview;
+    await assert.rejects(customers.update(admin, lead.id, dto), e => {
+      preview = e.getResponse();
+      return preview.code === 'CHANNEL_REVIEW_REQUIRED';
+    });
+    assert.equal(preview.rows[0].received, 10000);
+    assert.equal(preview.rows[0].status, 'COMPLETED');
+    assert.equal((await db.customer.findUniqueOrThrow({ where: { id: lead.id } })).channelId, agent.id);
+    const reason = '测试交付后更正来源';
+    const confirmed = { ...dto, channelPreviewFingerprint: preview.fingerprint, channelChangeReason: reason };
+    const changed = await customers.update(admin, lead.id, confirmed);
+    assert.equal(changed.acquisitionChannelId, referral.id);
+    assert.equal(changed.channelId, null);
+    const after = await db.order.findUniqueOrThrow({ where: { id: order.id } });
+    assert.equal(after.fundSettlementMode, 'COMPANY_DIRECT');
+    assert.equal(after.hasCommission, false);
+    assert.equal(after.status, before.status);
+    assert.equal(after.paidAmount.toNumber(), 10000);
+    assert.deepEqual(await db.payment.findMany({ where }), receipts);
+    assert.equal(await db.commission.count({ where: { ...where, deletedAt: null } }), 0);
+    assert.ok(await db.auditLog.count({ where: { relatedType: 'Order', relatedId: order.id, operatorId: admin.id, reason } }));
+    await assert.rejects(customers.update(admin, lead.id, confirmed), rejectsStatus(409));
+  });
 });

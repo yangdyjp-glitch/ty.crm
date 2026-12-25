@@ -1,16 +1,31 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import {
   CommissionMethod, CommissionStatus, FundSettlementMode, OrderStatus,
   PaymentConfirmStatus, Prisma, SettlementCondition,
 } from '@prisma/client';
-import { commissionQuote, paymentCommissionInstallments, roundMoney } from './finance';
+import { commissionQuote, paymentCommissionInstallments, realizedAgentNetCommission, roundMoney } from './finance';
 import { nextPairedNo } from './util';
+
+interface ChannelReview {
+  admin: boolean;
+  expectedUpdatedAt: string;
+  previousChannelId: number | null;
+  acquisitionChannelId: number | null;
+  fingerprint?: string;
+  reason?: string;
+}
+
+function stalePreview(): never {
+  throw new ConflictException('订单、收款或渠道信息已变化，请重新核对后再保存');
+}
 
 /** Called inside the customer update transaction, with the customer row locked. */
 export async function syncCustomerChannel(
   tx: Prisma.TransactionClient,
   customer: { id: number; customerNo: string; channelId: number | null },
   operatorId: number,
+  review?: ChannelReview,
 ) {
   const channel = customer.channelId == null ? null : await tx.channel.findFirst({
     where: { id: customer.channelId, deletedAt: null },
@@ -31,7 +46,10 @@ export async function syncCustomerChannel(
       refunds: { where: { deletedAt: null } },
     },
   });
-  if (!orders.length) return;
+  if (!orders.length) {
+    if (review?.fingerprint) stalePreview();
+    return;
+  }
   const ledgerEntries = await tx.channelLedger.findMany({
     where: { OR: [
       { relatedOrderId: { in: orders.map((o) => o.id) } },
@@ -43,6 +61,10 @@ export async function syncCustomerChannel(
   const mode = channel?.fundSettlementMode ?? FundSettlementMode.COMPANY_DIRECT;
   const plans = orders.map((order) => {
     const c = order.commission;
+    // A switch to SELF archives the unsettled row. Reuse its unique orderId
+    // when switching back, only for a direct order with no live commission.
+    const restoring = c?.deletedAt != null && !order.hasCommission &&
+      order.fundSettlementMode === FundSettlementMode.COMPANY_DIRECT && review?.previousChannelId === null;
     const hasCommission = !!channel && (order.hasCommission || !!c || order.product.participateCommission);
     const confirmedReceived = roundMoney(order.payments.reduce((sum, payment) =>
       sum + (payment.confirmStatus === PaymentConfirmStatus.CONFIRMED ? Number(payment.amount) : 0), 0));
@@ -52,17 +74,15 @@ export async function syncCustomerChannel(
     const hasLedger = ledgerEntries.some((entry) => entry.relatedOrderId === order.id
       || c != null && entry.relatedCommissionId === c.id
       || order.refunds.some((r) => entry.relatedRefundId === r.id));
-    const hasHistory = hasLedger || order.refunds.length > 0 || Number(order.refundAmount) > 0
+    const settled = hasLedger || order.refunds.length > 0 || Number(order.refundAmount) > 0
       || order.status === OrderStatus.REFUNDED || order.status === OrderStatus.CANCELLED
-      || c != null && (c.deletedAt != null || c.suspended || c.status === CommissionStatus.CANCELLED
+      || c != null && (c.deletedAt != null && !restoring || c.suspended || c.status === CommissionStatus.CANCELLED
         || c.status === CommissionStatus.PAID || Number(c.paidAmount) > 0 || Number(c.clawbackAmount) > 0
         || c.actualSettlementAt != null || c.paidById != null || c.paymentVoucherAttachmentId != null
-        // SELF_DEDUCTED alone does not mean money was received or actually deducted.
-        || c.fundSettlementMode === FundSettlementMode.AGENT_NET && confirmedReceived > 0)
-      || confirmedReceived > 0 && (order.fundSettlementMode !== mode || hasCommission && !c
-        || c != null && c.fundSettlementMode !== order.fundSettlementMode);
-    if (hasHistory) {
-      throw new BadRequestException(`订单 ${order.orderNo} 涉及已支付、已代扣、退款、台账或已终止的结算记录，请先核对历史分成调整预览；客户渠道尚未修改`);
+        || !restoring && c.fundSettlementMode === FundSettlementMode.AGENT_NET &&
+          realizedAgentNetCommission(c, order) > 0);
+    if (settled) {
+      throw new BadRequestException(`订单 ${order.orderNo} 有已结算分成、退款、台账或受限记录，请先核对历史分成并处理相关记录。本次未修改任何渠道。`);
     }
 
     if (!channel || !hasCommission) return { order, hasCommission, data: null };
@@ -107,10 +127,50 @@ export async function syncCustomerChannel(
         : due ? CommissionStatus.PENDING_REVIEW : CommissionStatus.NOT_DUE,
       expectedSettlementAt: mode !== FundSettlementMode.AGENT_NET && due ? new Date() : null,
       // Approval for the previous recipient is not approval for the new recipient.
-      reviewedById: null,
+      reviewedById: null, deletedAt: null,
     };
     return { order, hasCommission, data };
   });
+
+  // Preview the entire customer in one transaction. Never trust client-provided amounts.
+  const history = orders.some(o => Number(o.paidAmount) > 0 || o.status === OrderStatus.COMPLETED);
+  let reason: string | undefined;
+  if (history) {
+    if (!review?.admin) {
+      if (!review) throw new BadRequestException('请先核对历史分成调整预览');
+      throw new ForbiddenException('客户有已收款或已交付订单，请由管理员核对并修改渠道');
+    }
+    const rows = plans.map(({ order, data }) => {
+      const active = order.commission?.deletedAt == null ? order.commission : null;
+      const payable = data?.payableAmount ?? 0;
+      if (mode === FundSettlementMode.AGENT_NET &&
+          realizedAgentNetCommission({ payableAmount: payable }, order) > 0) {
+        throw new BadRequestException(`订单 ${order.orderNo} 变更后会产生追溯代扣，请先核对实际代扣记录`);
+      }
+      return {
+        orderNo: order.orderNo, status: order.status, currency: order.currency,
+        received: Number(order.paidAmount), oldMode: order.fundSettlementMode, newMode: mode,
+        oldCommission: active ? Number(active.payableAmount) : null,
+        newCommission: data ? payable : null,
+      };
+    });
+    const fingerprint = createHash('sha256').update(JSON.stringify({
+      customer, operatorId, version: review.expectedUpdatedAt, from: review.previousChannelId,
+      acquisitionChannelId: review.acquisitionChannelId, channelVersion: channel?.updatedAt,
+      rows, versions: orders.map(o => [o.id, o.updatedAt, o.commission?.updatedAt,
+        o.payments.map(p => [p.id, p.updatedAt, p.confirmStatus, p.amount])]),
+    })).digest('hex');
+    if (!review.fingerprint || review.fingerprint !== fingerprint) {
+      throw new BadRequestException({
+        code: 'CHANNEL_REVIEW_REQUIRED', fingerprint, rows,
+        message: review.fingerprint ? '订单或渠道已变化，请重新核对以下预览' : '请先核对历史分成调整预览',
+      });
+    }
+    reason = review.reason?.trim();
+    if (!reason) throw new BadRequestException('请填写渠道更正原因');
+  } else if (review?.fingerprint) {
+    stalePreview();
+  }
 
   // All affected orders are checked before any record is changed.
   for (const { order, hasCommission, data } of plans) {
@@ -121,7 +181,7 @@ export async function syncCustomerChannel(
       await tx.auditLog.create({ data: {
         operatorId, relatedType: 'Order', relatedId: order.id, action: 'SYNC_CUSTOMER_CHANNEL',
         oldValue: JSON.stringify({ fundSettlementMode: order.fundSettlementMode, hasCommission: order.hasCommission }),
-        newValue: JSON.stringify(orderData), reason: '客户渠道变更，同步订单结算方式',
+        newValue: JSON.stringify(orderData), reason: reason ?? '客户渠道变更，同步订单结算方式',
       } });
     }
     let updated;
@@ -133,12 +193,13 @@ export async function syncCustomerChannel(
         commissionNo: await nextPairedNo(tx.commission, 'commissionNo', 'FC', customer.customerNo),
       } });
     } else if (c) {
-      updated = await tx.commission.update({ where: { id: c.id }, data: { deletedAt: new Date() } });
+      updated = await tx.commission.update({ where: { id: c.id }, data: { deletedAt: new Date(), reviewedById: null } });
     }
     if (updated) await tx.auditLog.create({ data: {
       operatorId, relatedType: 'Commission', relatedId: updated.id, action: 'SYNC_CUSTOMER_CHANNEL',
       oldValue: c ? JSON.stringify(c) : null, newValue: JSON.stringify(updated),
-      reason: `客户 ${customer.customerNo} 渠道变更，同步尚未结算的分成`,
+      reason: reason ?? `客户 ${customer.customerNo} 渠道变更，同步尚未结算的分成`,
     } });
   }
+  return reason;
 }
