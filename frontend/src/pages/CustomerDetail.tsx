@@ -1,4 +1,4 @@
-import { CustomerEditor } from '../components/CustomerEditor'
+import { CustomerFacts } from '../components/CustomerFacts'
 import type { EditableCustomer } from '../api/customerEdit'
 import { useSavedRow } from '../components/useSavedRow'
 import PageHeader from '../components/PageHeader'
@@ -8,18 +8,15 @@ import {
   Alert,
   Button,
   Card,
-  Descriptions,
   Space,
   Table,
   Tabs,
   Tag,
-  Typography,
   Upload,
   message,
 } from 'antd'
-import { EditOutlined, UploadOutlined } from '@ant-design/icons'
+import { UploadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
-import axios from 'axios'
 import client, { downloadFile } from '../api/client'
 import { CustomerProfile } from '../components/OrderProfile'
 import type { CustomerOverviewRequests } from '../api/customerOverview'
@@ -120,18 +117,6 @@ export interface CustomerDetails extends EditableCustomer {
   referrals: Referral[]
 }
 
-function CustomerEditButton({ customer, onSaved, onStale }: {
-  customer: CustomerDetails; onSaved: () => void; onStale: () => void
-}) {
-  const [open, setOpen] = useState(false)
-  return <>
-    <Button type="primary" icon={<EditOutlined />} onClick={() => setOpen(true)}>编辑客户</Button>
-    {open && <CustomerEditor customer={customer} onCancel={() => setOpen(false)}
-      onSaved={() => { setOpen(false); onSaved() }}
-      onStale={() => { setOpen(false); onStale() }} />}
-  </>
-}
-
 function CustomerChangeHistory({ id, initial }: { id: string; initial?: CustomerChange[] }) {
   const [changes, setChanges] = useState<CustomerChange[] | null>(null)
   const [error, setError] = useState('')
@@ -195,7 +180,6 @@ export default function CustomerDetail() {
   const attachmentError = attachmentErrors[customerId]
   const hasSalesAccess = user?.role === 'SALES' || user?.role === 'BUSINESS_SUPERVISOR' || user?.role === 'ADMIN'
   const isAdmin = user?.role === 'ADMIN'
-  const canEdit = hasSalesAccess || user?.role === 'MARKET'
 
   useEffect(() => {
     mountedRef.current = true
@@ -332,66 +316,21 @@ export default function CustomerDetail() {
             {c.salesStage && <Tag color="geekblue">{SALES_STAGE_LABEL[c.salesStage]}</Tag>}
             {c.hasProblem && <Tag color="red">有问题</Tag>}
         </Space>}
-        actions={<>
-          {state?.fromDirectory && <Button onClick={()=>navigate(-1)}>返回客户列表</Button>}
-          {canEdit && <CustomerEditButton key={customerId} customer={c} onStale={retry} onSaved={() => {
-            feedback.confirm(customerId)
-            void loadCustomer().catch(error => setLoadErrors(current => ({
-              ...current, [customerId]: apiErrorMessage(error, '已保存，请重试刷新客户资料'),
-            })))
-          }} />}
-        </>}
+        actions={state?.fromDirectory && <Button onClick={()=>navigate(-1)}>返回客户列表</Button>}
       />
       <Card className={`crm-facts ${feedback.highlight(customerId)}`}>
-        <Descriptions size="small" column={{ xs: 1, sm: 2, md: 2, lg: 3, xl: 3, xxl: 3 }}>
-          <Descriptions.Item label="编号">
-            <span {...{ elementtiming: 'crm-customer-number' }} style={{ display: 'inline-block' }}>{c.customerNo}</span>
-          </Descriptions.Item>
-          <Descriptions.Item label="客户称呼">{c.name}</Descriptions.Item>
-          <Descriptions.Item label="真实姓名">
-            <Typography.Text editable={canEdit && {
-              tooltip: '修改真实姓名',
-              onChange: async (value) => {
-                const realName = value.trim()
-                if (!realName) { message.warning('真实姓名不能为空'); return }
-                if (realName === (c.realName ?? c.name)) return
-                try {
-                  await client.patch(`/customers/${customerId}`, { realName, expectedUpdatedAt: c.updatedAt })
-                  feedback.confirm(customerId)
-                  message.success('已修改真实姓名')
-                  await loadCustomer()
-                } catch (error: unknown) {
-                  message.error(apiErrorMessage(error, '修改失败'))
-                  if (axios.isAxiosError(error) && error.response?.status === 409) retry()
-                }
-              },
-            }}>{c.realName ?? c.name}</Typography.Text>
-          </Descriptions.Item>
-          {c.nickname && <Descriptions.Item label="昵称">{c.nickname}</Descriptions.Item>}
-          <Descriptions.Item label="市场负责人">{c.marketOwnerName || '—'}</Descriptions.Item>
-          <Descriptions.Item label="负责销售">{c.salesOwners?.map((owner) => owner.name).join('、') || '未分配'}</Descriptions.Item>
-          {isAdmin && c.downstreamSalesUserId && <Descriptions.Item label="下游销售">{c.downstreamSalesName || '已停用'}</Descriptions.Item>}
-          <Descriptions.Item label="登记日期">{fmtDate(c.discoveredAt ?? c.createdAt)}</Descriptions.Item>
-          <Descriptions.Item label="电话">{c.phone || '—'}</Descriptions.Item>
-          <Descriptions.Item label="微信">{c.wechat || '—'}</Descriptions.Item>
-          <Descriptions.Item label="邮箱">{c.email || '—'}</Descriptions.Item>
-          {c.countryRegion && <Descriptions.Item label="国家 / 地区">{c.countryRegion}</Descriptions.Item>}
-          {c.educationLevel && <Descriptions.Item label="学历">{c.educationLevel}</Descriptions.Item>}
-          {c.targetStage && <Descriptions.Item label="目标阶段">{c.targetStage}</Descriptions.Item>}
-          {c.targetStartTime && <Descriptions.Item label="目标入学时间">{c.targetStartTime}</Descriptions.Item>}
-          {c.score != null && <Descriptions.Item label="客户评分">{c.score}</Descriptions.Item>}
-          <Descriptions.Item label="来源">{SOURCE_LABEL[c.sourceCategory]}</Descriptions.Item>
-          <Descriptions.Item label="渠道">
-            {c.channel?.name || c.acquisitionChannel?.name || '—'}
-            {c.commissionRateSnapshot != null && `（比例快照 ${c.commissionRateSnapshot}%）`}
-          </Descriptions.Item>
-          <Descriptions.Item label="下次跟进">
-            {c.nextFollowUpAt ? dayjs(c.nextFollowUpAt).format('YYYY-MM-DD HH:mm') : '—'}
-          </Descriptions.Item>
-          {c.problemHandlerId && <Descriptions.Item label="问题处理人">{c.problemHandlerName || '已停用'}</Descriptions.Item>}
-          {c.problemNote && <Descriptions.Item label="问题说明" span="filled">{c.problemNote}</Descriptions.Item>}
-          <Descriptions.Item label="备注" span="filled"><span style={{ whiteSpace: 'pre-line' }}>{c.remark || '—'}</span></Descriptions.Item>
-        </Descriptions>
+        <CustomerFacts key={customerId} customer={c} onStale={retry} onSaved={async () => {
+          feedback.confirm(customerId)
+          try {
+            await loadCustomer()
+            return true
+          } catch (error) {
+            setLoadErrors(current => ({
+              ...current, [customerId]: apiErrorMessage(error, '已保存，请重试刷新客户资料'),
+            }))
+            return false
+          }
+        }} />
       </Card>
 
       <Tabs

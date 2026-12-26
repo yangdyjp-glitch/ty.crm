@@ -804,7 +804,7 @@ function Directory() {
         </Form.Item>}
       </Modal>
 
-      {editCust && <CustomerEditor customer={editCust} compact
+      {editCust && <CustomerEditor customer={editCust}
         onCancel={() => setEditCust(null)}
         onSaved={() => { feedback.confirm(editCust.id); setEditCust(null); reload() }}
         onStale={() => { setEditCust(null); reload() }} />}

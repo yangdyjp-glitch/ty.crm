@@ -47,3 +47,28 @@ test('local follow-up time is submitted as an instant, while the discovery date 
     nextFollowUpAt: '2026-12-29T10:15', discoveredAt: '2026-12-01',
   }), { ...version, nextFollowUpAt: new Date(2026, 11, 29, 10, 15).toISOString(), discoveredAt: '2026-12-01' })
 })
+
+test('inline changes submit a single field without replaying hidden or unrelated data', () => {
+  for (const [key, value] of Object.entries({
+    phone: null, nickname: '新昵称', mainStatus: 'NEW_LEAD', hasProblem: false,
+    score: 0, marketOwnerName: '市场', salesUserIds: [], intentionLevel: null, remark: '多行\n备注',
+  })) {
+    assert.deepEqual(customerPatch(customer, { [key]: value }), { ...version, [key]: value })
+  }
+  assert.deepEqual(customerPatch(customer, { channelId: 8 }), {
+    ...version, sourceCategory: customer.sourceCategory, channelId: 8, acquisitionChannelId: null,
+  })
+})
+
+test('inline editing respects role limits for all labels, including empty fields', () => {
+  const can = api.canEditCustomerField
+  for (const key of Object.keys(api.customerFieldLabels)) {
+    assert.equal(can('ADMIN', key), true)
+    assert.equal(can('DOWNSTREAM_SALES', key), false)
+    assert.equal(can(undefined, key), false)
+    assert.equal(can('BUSINESS_SUPERVISOR', key), key !== 'downstreamSalesUserId')
+    assert.equal(can('SALES', key), !['name', 'salesUserIds', 'marketOwnerName', 'downstreamSalesUserId'].includes(key))
+    assert.equal(can('MARKET', key), !['name', 'downstreamSalesUserId', 'salesStage', 'score', 'nextFollowUpAt',
+      'hasProblem', 'problemNote', 'problemHandlerId'].includes(key))
+  }
+})

@@ -94,3 +94,26 @@ export function customerPatch(c: EditableCustomer, values: Partial<CustomerValue
   }
   return changes
 }
+
+export type CustomerField = Exclude<keyof CustomerValues, 'acquisitionChannelId'>
+
+export function canEditCustomerField(role: string | undefined, field: CustomerField) {
+  if (role === 'ADMIN') return true
+  if (role !== 'BUSINESS_SUPERVISOR' && role !== 'MARKET' && role !== 'SALES') return false
+  if (field === 'name') return role === 'BUSINESS_SUPERVISOR'
+  if (field === 'downstreamSalesUserId') return false
+  if (field === 'marketOwnerName' || field === 'salesUserIds') return role !== 'SALES'
+  if (['salesStage', 'score', 'nextFollowUpAt', 'hasProblem', 'problemHandlerId', 'problemNote'].includes(field)) {
+    return role !== 'MARKET'
+  }
+  return true
+}
+
+export const customerFieldLabels: Record<CustomerField, string> = {
+  name: '客户称呼', realName: '真实姓名', nickname: '昵称', phone: '电话', wechat: '微信', email: '邮箱',
+  countryRegion: '国家 / 地区', educationLevel: '学历', targetStage: '目标阶段', targetStartTime: '目标入学时间',
+  marketOwnerName: '市场负责人', salesUserIds: '负责销售', downstreamSalesUserId: '下游销售',
+  mainStatus: '客户状态', intentionLevel: '意向', salesStage: '销售阶段', score: '客户评分',
+  discoveredAt: '登记日期', nextFollowUpAt: '下次跟进', hasProblem: '有问题', problemHandlerId: '问题处理人',
+  problemNote: '问题说明', sourceCategory: '来源', channelId: '渠道', remark: '备注',
+}
