@@ -6,16 +6,26 @@ BEGIN
  SELECT o."orderNo" AS order_no, coalesce(nullif(o."signedCustomerName",''),nullif(c."realName",''),c.name) AS student_name,
  p.name AS product, coalesce(p.category,'') AS category,
  -- Service attribution follows the current customer. Settled commissions keep their own snapshot.
- coalesce(ch.name,nullif(cm."channelNameSnapshot",''),nullif(c."channelNameSnapshot",''),a.name,'') AS channel,
+ coalesce(CASE WHEN c."sourceCategory"='SELF' THEN a.name ELSE ch.name END,'') AS channel,
  to_char((o."signedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo','YYYY-MM-DD') AS signed_day,
  ARRAY(SELECT l."serviceId" FROM crm."OrderProfileService" l WHERE l."orderId"=o.id ORDER BY l."serviceId") AS service_ids,
  CASE WHEN p.category='授课' THEN o.quantity END AS teaching_units, o.id AS order_id, o.status::text AS order_status,
- CASE WHEN c."sourceCategory" <> 'SELF' AND ch."deletedAt" IS NULL AND ch."cooperationStatus" <> 'TERMINATED'
-      THEN ch."channelNo" END AS channel_no
+ CASE WHEN c."sourceCategory" <> 'SELF' AND ch."deletedAt" IS NULL AND ch."cooperationStatus"='ACTIVE'
+      THEN ch."channelNo" END AS channel_no,
+ -- A missing channel number alone cannot distinguish self acquisition from a retired partner.
+ CASE WHEN c."sourceCategory"='SELF' AND a.active AND a."deletedAt" IS NULL
+      THEN a.id::text END AS acquisition_id,
+ CASE WHEN o."refundAmount">0 OR o.status::text='REFUNDED' THEN '订单有退款'
+      WHEN o.status::text='CANCELLED' THEN '订单已取消'
+      WHEN c."sourceCategory"='SELF' THEN
+        CASE WHEN a.id IS NULL OR trim(a.name)='' THEN '自获取渠道缺失'
+             WHEN NOT a.active OR a."deletedAt" IS NOT NULL THEN '自获取渠道已停用或删除' END
+      WHEN ch.id IS NULL OR trim(ch.name)='' OR trim(ch."channelNo")='' THEN '签约渠道缺失'
+      WHEN ch."deletedAt" IS NOT NULL OR ch."cooperationStatus"<>'ACTIVE' THEN '签约渠道已停用或删除'
+ END AS channel_issue
  FROM crm."Order" o JOIN crm."Customer" c ON c.id=o."customerId" AND c."deletedAt" IS NULL
  JOIN crm."Product" p ON p.id=o."productId" LEFT JOIN crm."Channel" ch ON ch.id=c."channelId"
  LEFT JOIN crm."AcquisitionChannel" a ON a.id=c."acquisitionChannelId"
- LEFT JOIN crm."Commission" cm ON cm."orderId"=o.id AND cm."deletedAt" IS NULL
  WHERE o."profileSyncEnabled" AND o."deletedAt" IS NULL;
 
  CREATE OR REPLACE FUNCTION crm.profile_account_active(p_id integer) RETURNS boolean

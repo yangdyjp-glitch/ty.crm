@@ -68,6 +68,22 @@ try {
   assert(redacted.unavailable && !redacted.relatedId && redacted.title!=='已移除的客户');
   const psql=['-X','-h','127.0.0.1','-p',port,'-U','directorytest','-d','postgres','-v','ON_ERROR_STOP=1'];
   run('psql',[...psql,'-c','CREATE SCHEMA sprofile; CREATE TABLE sprofile.crm_service_directory(service_id text,student_name text,service_type text); CREATE TABLE sprofile.crm_service_feedback(service_id text,feedback jsonb); SET search_path=crm;','-f','scripts/profile-orders.sql']);
+  const product=await db.product.create({data:{name:'渠道测试',standardPrice:1}});
+  const order=await db.order.create({data:{orderNo:'TEST',customerId:1,productId:product.id,currency:'JPY',
+    signedAt:new Date(),profileSyncEnabled:true,originalPrice:1,receivableAmount:1,unpaidAmount:1,fundSettlementMode:'COMPANY_DIRECT'}});
+  const read=async()=> (await db.$queryRaw`SELECT channel,channel_no,acquisition_id,channel_issue FROM crm.profile_sync_orders`)[0];
+  await db.customer.update({where:{id:1},data:{channelNameSnapshot:'旧机构'}});
+  assert.deepEqual(await read(),{channel:'演示',channel_no:null,acquisition_id:'1',channel_issue:null});
+  await db.acquisitionChannel.update({where:{id:1},data:{active:false}});
+  assert.match((await read()).channel_issue,/停用/);
+  const partner=await db.channel.create({data:{channelNo:'QDTEST',name:'外部',channelType:'ENTERPRISE'}});
+  await db.customer.update({where:{id:1},data:{channelId:partner.id,sourceCategory:'ENTERPRISE_THIRD_PARTY',acquisitionChannelId:null}});
+  assert.deepEqual(await read(),{channel:'外部',channel_no:'QDTEST',acquisition_id:null,channel_issue:null});
+  await db.channel.update({where:{id:partner.id},data:{cooperationStatus:'PAUSED'}});
+  assert.equal((await read()).channel_no,null);
+  assert.match((await read()).channel_issue,/停用/);
+  await db.order.update({where:{id:order.id},data:{refundAmount:1}});
+  assert.match((await read()).channel_issue,/退款/);
 } finally {
   await db?.$disconnect();
   if (running) run('pg_ctl',['-D',data,'-m','fast','-w','stop']);
