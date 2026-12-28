@@ -72,6 +72,26 @@ try {
   const order=await db.order.create({data:{orderNo:'TEST',customerId:1,productId:product.id,currency:'JPY',
     signedAt:new Date(),profileSyncEnabled:true,originalPrice:1,receivableAmount:1,unpaidAmount:1,fundSettlementMode:'COMPANY_DIRECT'}});
   const read=async()=> (await db.$queryRaw`SELECT channel,channel_no,acquisition_id,channel_issue FROM crm.profile_sync_orders`)[0];
+  const hints=async()=> (await db.$queryRaw`SELECT service_hints FROM crm.profile_sync_orders`)[0]?.service_hints;
+  await db.product.update({where:{id:product.id},data:{category:'授课'}});
+  await db.order.update({where:{id:order.id},data:{quantity:125,remark:'收款已确认，发票请寄给财务'}});
+  assert.deepEqual(await hints(),[]);
+  const addNote=body=>db.orderNote.create({data:{orderId:order.id,authorId:1,requestId:crypto.randomUUID(),body}});
+  const gift='签约 120 课时，赠送 5 课时，合计可授 125 课时';
+  await addNote(gift+'。内部折扣及联系方式不得同步');
+  await addNote(gift+'。');
+  assert.deepEqual(await hints(),[gift]);
+  await addNote('赠送5课时已取消，需重新排课。');
+  assert.deepEqual((await hints()).sort(),['请核对赠课安排','请核对授课安排'].sort());
+  await addNote('签约人是家长，实际授课的学生是甲和乙，共享80课时。');
+  assert.ok((await hints()).includes('请核对实际学员及课时分配'));
+  const badTotal=await db.$queryRaw`SELECT crm.profile_note_hints('签约120课时，赠送5课时，合计可授130课时','授课',120) AS hints`;
+  assert.deepEqual(badTotal[0].hints,['请核对赠课安排']);
+  await db.order.update({where:{id:order.id},data:{profileSyncEnabled:false}});
+  assert.equal(await hints(),undefined);
+  await db.product.update({where:{id:product.id},data:{category:'申请'}});
+  await db.order.update({where:{id:order.id},data:{profileSyncEnabled:true,remark:'出愿时间变更。电话 13800000000'}});
+  assert.deepEqual(await hints(),['请核对申请要求及时间安排']);
   await db.customer.update({where:{id:1},data:{channelNameSnapshot:'旧机构'}});
   assert.deepEqual(await read(),{channel:'演示',channel_no:null,acquisition_id:'1',channel_issue:null});
   await db.acquisitionChannel.update({where:{id:1},data:{active:false}});
