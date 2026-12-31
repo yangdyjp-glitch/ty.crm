@@ -1,6 +1,3 @@
-import { PrismaService } from './prisma/prisma.service';
-import { UserRole } from '@prisma/client';
-import { createHash } from 'node:crypto';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import compression from 'compression';
@@ -51,26 +48,6 @@ async function bootstrap() {
   );
   const port = process.env.PORT ?? 3001;
   await app.listen(port, '0.0.0.0');
-  // Single, expiring data correction. Never include personnel details in logs.
-  if (process.env.RAILWAY_ENVIRONMENT_NAME==='production' && process.env.RAILWAY_SERVICE_NAME==='ty.crm' &&
-      Date.now()<Date.parse('2026-12-31T07:00:00Z')) {
-    const db=app.get(PrismaService);
-    const run=async()=>{
-      const where={id:21,role:UserRole.BUSINESS_SUPERVISOR,status:'active',deletedAt:null};
-      const select={id:true,username:true,name:true};
-      const row=await db.user.findFirst({where,select});
-      if(!row)return 'absent';
-      const matches=(name:string)=>createHash('sha256').update(JSON.stringify([row.id,row.username,name])).digest('hex')===
-        '9d70aa132c9002d7c98b48dc2e814276f43f6327a77a42838c9af32190bd39df';
-      if(row.name.startsWith('S-') && matches(row.name.slice(2)))return 'already-verified';
-      if(!matches(row.name))return 'unchanged';
-      const name='S-'+row.name;
-      const result=await db.user.updateMany({where:{...where,username:row.username,name:row.name},data:{name}});
-      const saved=await db.user.findFirst({where,select});
-      return result.count===1 && saved?.name===name && saved.username===row.username ? 'verified' : 'check';
-    };
-    void run().then(status=>console.info('module-display-check',status)).catch(()=>console.warn('module-display-check failed'));
-  }
   // eslint-disable-next-line no-console
   console.log(`CRM backend running on http://localhost:${port}/api`);
 }
