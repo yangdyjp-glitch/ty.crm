@@ -22,7 +22,8 @@ async function bootstrap() {
         res.set('Cache-Control','private, no-store').json(await identities.overview(claim));return;
       }
       if(claim){
-        if(req.path==='/api/auth/login'||(/^\/api\/users(?:\/|$)/.test(req.path)&&!['GET','HEAD'].includes(req.method))){
+        const rename=req.method==='PATCH' && /^\/api\/users\/[1-9]\d*\/display-name$/.test(req.path);
+        if(req.path==='/api/auth/login'||(/^\/api\/users(?:\/|$)/.test(req.path)&&!['GET','HEAD'].includes(req.method)&&!rename)){
           res.status(403).json({message:'请在 TYAI 管理账号'});return;
         }
         req.tyaiUser=await identities.actor(claim,req.headers.authorization);

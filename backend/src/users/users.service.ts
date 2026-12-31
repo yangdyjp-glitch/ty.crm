@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
@@ -49,6 +49,18 @@ export class UsersService {
       },
       select: safeSelect,
     });
+  }
+
+  async rename(id:number, body:{name:string; previous:string}) {
+    const name=typeof body?.name==='string' ? body.name.trim() : '';
+    if (!name || name.length>50 || /[\u0000-\u001f\u007f]/.test(name) ||
+        typeof body.previous!=='string' || Object.keys(body).some(k=>!['name','previous'].includes(k)))
+      throw new BadRequestException('仅可修改 CRM 显示名，请输入 1 至 50 个字符');
+    const {count}=await this.prisma.user.updateMany({
+      where:{id,deletedAt:null,name:body.previous}, data:{name},
+    });
+    if (!count) throw new ConflictException('姓名已变化或用户已移除，请刷新后重试');
+    return {id,name};
   }
 
   async update(id: number, dto: UpdateUserDto) {

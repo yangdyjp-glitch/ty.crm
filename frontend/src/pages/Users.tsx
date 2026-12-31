@@ -67,10 +67,13 @@ export default function Users() {
     const v = await form.validateFields()
     setSubmitting(true)
     try {
-      const result = editing ? await client.patch(`/users/${editing.id}`, v) : await client.post('/users', v)
+      const result = editing && inPortal
+        ? await client.patch(`/users/${editing.id}/display-name`, {name:v.name.trim(), previous:editing.name})
+        : editing ? await client.patch(`/users/${editing.id}`, v) : await client.post('/users', v)
       feedback.confirm(editing?.id ?? result.data?.id)
       message.success('已保存')
       setOpen(false)
+      if (inPortal && editing?.id === user?.id) { window.location.reload(); return }
       reload()
     } catch (error: unknown) {
       message.error(apiErrorMessage(error, '操作失败'))
@@ -128,7 +131,10 @@ export default function Users() {
         columns={[
           { title: '用户编号', width: COL.no, render: (_, r) => 'YH' + String(r.id).padStart(6, '0') },
           { title: '账号', dataIndex: 'username', width: COL.name },
-          { title: '姓名', dataIndex: 'name', width: COL.person },
+          { title: inPortal ? 'CRM 显示名' : '姓名', dataIndex: 'name', width: COL.person,
+            render: (name, r) => inPortal && user?.role==='ADMIN' && !user.impersonator
+              ? <Button type="link" style={{padding:0, height:'auto', whiteSpace:'normal', textAlign:'left'}} title="修改 CRM 显示名" onClick={()=>openForm(r)}>{name || '设置显示名'}</Button>
+              : name },
           { title: '角色', dataIndex: 'role', width: COL.status, render: (r) => <Tag color="blue">{ROLE_LABEL[r]}</Tag> },
           { title: '状态', dataIndex: 'status', width: COL.status, render: (s) => <Tag color={s === 'active' ? 'green' : 'red'}>{s === 'active' ? '启用' : '停用'}</Tag> },
           {
@@ -148,12 +154,15 @@ export default function Users() {
           },
         ]}
       />
-      <Modal title={editing ? '编辑用户' : '新增用户'} open={open} onCancel={() => setOpen(false)} onOk={submit} confirmLoading={submitting} okText={submitting ? '处理中…' : '确定'} maskClosable={false} cancelButtonProps={{ disabled: submitting }} destroyOnClose>
+      <Modal title={inPortal ? '修改 CRM 显示名' : editing ? '编辑用户' : '新增用户'} open={open} onCancel={() => setOpen(false)} onOk={submit} confirmLoading={submitting} okText={submitting ? '处理中…' : '确定'} maskClosable={false} cancelButtonProps={{ disabled: submitting }} destroyOnClose>
         <Form form={form} layout="vertical">
           {!editing && (
             <Form.Item name="username" label="账号" rules={[{ required: true }]}><Input /></Form.Item>
           )}
-          <Form.Item name="name" label="姓名" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item name="name" label={inPortal ? `CRM 显示名 · YH${String(editing?.id).padStart(6,'0')}` : '姓名'}
+            extra={inPortal ? '仅在 CRM 内生效。TYAI 姓名、账号、权限和客户归属保持不变。' : undefined}
+            rules={[{ required: true, whitespace:true, message:'请填写姓名' }]}><Input maxLength={inPortal ? 50 : undefined} /></Form.Item>
+          {!inPortal && <>
           <Form.Item name="password" label={editing ? '重置密码（留空不改）' : '密码'} rules={editing ? [] : [{ required: true, min: 6 }]}>
             <Input.Password />
           </Form.Item>
@@ -165,6 +174,7 @@ export default function Users() {
               <Select options={[{ value: 'active', label: '启用' }, { value: 'disabled', label: '停用' }]} />
             </Form.Item>
           )}
+          </>}
         </Form>
       </Modal>
     </ListPage>

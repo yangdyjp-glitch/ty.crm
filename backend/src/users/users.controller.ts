@@ -53,6 +53,14 @@ export class UsersController {
     return this.users.update(id, dto);
   }
 
+  @Patch(':id/display-name')
+  @Roles(UserRole.ADMIN)
+  rename(@CurrentUser() actor: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() body: { name:string; previous:string }) {
+    if (!actor.tyaiSid || actor.impersonatorId || actor.role!==UserRole.ADMIN)
+      throw new ForbiddenException('请使用本人的 CRM 管理员账号');
+    return this.users.rename(id,body);
+  }
+
   @Delete(':id')
   @Roles(UserRole.ADMIN)
   remove(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number) {
